@@ -18,7 +18,11 @@ from .logic import (
     calculate_cycle_stats,
     determine_cycle_phase,
     evaluate_experiment,
+    filter_and_annotate_recipes,
     get_annual_heatmap_data,
+    recommend_phase_training,
+    select_contextual_knowledge_cards,
+    suggest_neutral_alternatives,
     summarize_measure_effectiveness,
 )
 from .storage import RevisionConflictError, StorageCorruptedError, StorageEngine
@@ -86,6 +90,13 @@ class DailyLogPayload(BaseModel):
     digestion_tags: List[str] = Field(default_factory=list)
     wellbeing_note: str = ""
     general_note: str = ""
+    mood_score: Optional[int] = Field(default=None, ge=0, le=10)
+    mood_tags: List[str] = Field(default_factory=list)
+    sleep_score: Optional[int] = Field(default=None, ge=0, le=10)
+    sleep_hours: Optional[float] = Field(default=None, ge=0, le=24)
+    digestion_intensity: Optional[int] = Field(default=None, ge=0, le=10)
+    food_items: List[str] = Field(default_factory=list)
+    food_reaction: str = ""
     custom_values: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -147,6 +158,18 @@ class MedicalNotePayload(BaseModel):
     file_ref: Optional[str] = None
 
 
+def _validate_http_url(value: str, field_name: str, allow_empty: bool = True) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        if allow_empty:
+            return ""
+        raise ValueError(f"{field_name} darf nicht leer sein.")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"{field_name} muss eine gueltige http- oder https-URL sein.")
+    return cleaned
+
+
 class QuestionPayload(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -154,6 +177,8 @@ class QuestionPayload(BaseModel):
     created_date: str
     question: str
     is_resolved: bool = False
+    source_card_id: Optional[str] = None
+    category: Optional[str] = None
 
 
 class AppointmentProfilePayload(BaseModel):
@@ -169,13 +194,7 @@ class AppointmentProfilePayload(BaseModel):
     @field_validator("booking_url")
     @classmethod
     def validate_booking_url(cls, value: str) -> str:
-        cleaned = (value or "").strip()
-        if not cleaned:
-            return ""
-        parsed = urlparse(cleaned)
-        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
-            raise ValueError("booking_url muss eine gueltige http- oder https-URL sein.")
-        return cleaned
+        return _validate_http_url(value, "booking_url", allow_empty=True)
 
 
 class FlareRecipePayload(BaseModel):
@@ -186,6 +205,61 @@ class FlareRecipePayload(BaseModel):
     prep_minutes: int = Field(default=5, ge=1, le=120)
     cycle_phase_hint: str = Field(default="alle", max_length=40)
     notes: str = Field(default="", max_length=500)
+    protein_g: Optional[int] = Field(default=None, ge=0, le=200)
+    ingredients: List[str] = Field(default_factory=list)
+    trigger_tags: List[str] = Field(default_factory=list)
+    cycle_phases: List[str] = Field(default_factory=list)
+    gut_friendly: bool = True
+    i18n: Dict[str, Any] = Field(default_factory=dict)
+
+
+class KnowledgeCardPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    category: str = Field(
+        pattern="^(cycle|gut|nutrition|movement|labs|pain|mind|doctor_visit)$"
+    )
+    title: str = Field(min_length=1, max_length=200)
+    summary: str = Field(min_length=1, max_length=1500)
+    doctor_question_prompt: str = Field(default="", max_length=400)
+    source_label: str = Field(min_length=1, max_length=240)
+    source_url: str = Field(min_length=8, max_length=500)
+    version: str = Field(default="1.0", max_length=30)
+    last_reviewed_at: str = Field(default="", max_length=30)
+    context_triggers: Dict[str, Any] = Field(default_factory=dict)
+    i18n: Dict[str, Any] = Field(default_factory=dict)
+    is_archived: bool = False
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_source_url(cls, value: str) -> str:
+        return _validate_http_url(value, "source_url", allow_empty=False)
+
+
+class KnowledgeBatchImportPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cards: List[KnowledgeCardPayload]
+
+
+class TrainingSessionPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    title: str = Field(min_length=1, max_length=160)
+    phase: str = Field(
+        default="follicular",
+        pattern="^(menstruation|follicular|ovulation|luteal|flare_restorative)$",
+    )
+    style: str = Field(default="lagree_low_impact", max_length=80)
+    intensity: str = Field(default="mild", pattern="^(restorative|mild|moderat)$")
+    duration_min: int = Field(default=20, ge=5, le=120)
+    focus_area: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=600)
+    max_pain_threshold: int = Field(default=6, ge=0, le=10)
+    min_energy_threshold: int = Field(default=4, ge=0, le=10)
+    i18n: Dict[str, Any] = Field(default_factory=dict)
 
 
 class SettingsUpdatePayload(BaseModel):
@@ -193,6 +267,7 @@ class SettingsUpdatePayload(BaseModel):
 
     cycle_average_length: Optional[int] = Field(default=None, ge=15, le=60)
     theme_mode: Optional[str] = Field(default=None, pattern="^(light|dark)$")
+    language: Optional[str] = Field(default=None, pattern="^(en|de|it)$")
     pin_enabled: Optional[bool] = None
     pin_hash: Optional[str] = Field(default=None, max_length=256)
     custom_fields: Optional[List[Dict[str, Any]]] = None
@@ -602,12 +677,33 @@ def update_settings(
     return {"settings": saved["settings"], "revision": saved["revision"]}
 
 
-# --- 5-Minuten-Schub-Kueche (Rezepte) ---
+# --- 5-Minuten-Schub-Kueche & Adaptive Rezepte ---
 @app.get("/api/recipes")
-def list_recipes(request: Request) -> Dict[str, Any]:
+def list_recipes(
+    request: Request,
+    adaptive: bool = Query(default=False),
+    hide_red_conflicts: bool = Query(default=False),
+) -> Dict[str, Any]:
     storage = get_storage(request)
     state = storage.load()
-    return {"items": state.get("flare_recipes", []), "revision": state.get("revision", 0)}
+    recipes = state.get("flare_recipes", [])
+    if not adaptive and not hide_red_conflicts:
+        return {"items": recipes, "revision": state.get("revision", 0)}
+
+    avg_len = int(state.get("settings", {}).get("cycle_average_length", 28))
+    cycle_stats = calculate_cycle_stats(state.get("daily_logs", []), cycle_average_length=avg_len)
+    annotated = filter_and_annotate_recipes(
+        recipes,
+        state.get("ampel_items", []),
+        current_phase=cycle_stats.get("current_phase"),
+        hide_red_conflicts=hide_red_conflicts,
+    )
+    return {
+        "items": annotated,
+        "annotated_items": annotated,
+        "current_phase": cycle_stats.get("current_phase"),
+        "revision": state.get("revision", 0),
+    }
 
 
 @app.post("/api/recipes")
@@ -637,6 +733,185 @@ def delete_recipe(
     return {"deleted_id": recipe_id, "revision": saved["revision"]}
 
 
+# --- Wissens-Hub & Redaktions-CMS ---
+@app.get("/api/knowledge")
+def list_knowledge_cards(
+    request: Request,
+    category: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    include_archived: bool = Query(default=False),
+    contextual: bool = Query(default=False),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    cards = state.get("knowledge_cards", [])
+
+    if not include_archived:
+        cards = [c for c in cards if not c.get("is_archived")]
+    if category:
+        cards = [c for c in cards if c.get("category") == category]
+    if search:
+        q = search.strip().lower()
+        cards = [
+            c
+            for c in cards
+            if q in str(c.get("title") or "").lower()
+            or q in str(c.get("summary") or "").lower()
+            or q in str(c.get("source_label") or "").lower()
+        ]
+
+    payload: Dict[str, Any] = {"items": cards, "revision": state.get("revision", 0)}
+    if contextual:
+        logs = state.get("daily_logs", [])
+        avg_len = int(state.get("settings", {}).get("cycle_average_length", 28))
+        cycle_stats = calculate_cycle_stats(logs, cycle_average_length=avg_len)
+        correlations = analyze_lag_correlations(logs, min_occurrences=3)
+        payload["contextual_items"] = select_contextual_knowledge_cards(
+            state.get("knowledge_cards", []),
+            logs,
+            state.get("lab_entries", []),
+            cycle_stats,
+            correlations=correlations,
+            limit=3,
+        )
+    return payload
+
+
+@app.post("/api/knowledge")
+def upsert_knowledge_card(
+    request: Request,
+    payload: KnowledgeCardPayload,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    raw = payload.model_dump()
+    if not raw.get("last_reviewed_at"):
+        from datetime import date as _date
+
+        raw["last_reviewed_at"] = _date.today().isoformat()
+    item = _upsert_by_id(state.setdefault("knowledge_cards", []), raw, "kc")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"item": item, "revision": saved["revision"]}
+
+
+@app.post("/api/knowledge/import")
+def import_knowledge_cards(
+    request: Request,
+    payload: KnowledgeBatchImportPayload,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    cards = state.setdefault("knowledge_cards", [])
+    imported_count = 0
+    for card_model in payload.cards:
+        _upsert_by_id(cards, card_model.model_dump(), "kc")
+        imported_count += 1
+    saved = storage.save(state, if_revision=if_revision)
+    return {"imported": imported_count, "total": len(cards), "revision": saved["revision"]}
+
+
+@app.delete("/api/knowledge/{card_id}")
+def delete_knowledge_card(
+    request: Request,
+    card_id: str,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    if not _delete_by_id(state.setdefault("knowledge_cards", []), card_id):
+        raise HTTPException(status_code=404, detail=f"Wissenskarte '{card_id}' nicht gefunden.")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"deleted_id": card_id, "revision": saved["revision"]}
+
+
+@app.post("/api/knowledge/{card_id}/adopt-question")
+def adopt_card_question(
+    request: Request,
+    card_id: str,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    card = next((c for c in state.get("knowledge_cards", []) if c.get("id") == card_id), None)
+    if card is None:
+        raise HTTPException(status_code=404, detail=f"Wissenskarte '{card_id}' nicht gefunden.")
+
+    prompt = str(card.get("doctor_question_prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=422, detail="Wissenskarte enthaelt keinen Arztgespraechs-Hinweis.")
+
+    questions = state.setdefault("doctor_questions", [])
+    existing = next((q for q in questions if q.get("source_card_id") == card_id), None)
+    if existing is not None:
+        return {"item": existing, "already_exists": True, "revision": state.get("revision", 0)}
+
+    from datetime import date as _date
+
+    new_question = {
+        "id": f"q_kc_{card_id}_{uuid.uuid4().hex[:6]}",
+        "created_date": _date.today().isoformat(),
+        "question": prompt,
+        "is_resolved": False,
+        "source_card_id": card_id,
+        "category": card.get("category"),
+    }
+    questions.append(new_question)
+    saved = storage.save(state, if_revision=if_revision)
+    return {"item": new_question, "already_exists": False, "revision": saved["revision"]}
+
+
+# --- Phasenbasiertes Training (Low-Impact / Lagree) ---
+@app.get("/api/training")
+def list_training_sessions(request: Request) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    logs = sorted(state.get("daily_logs", []), key=lambda x: str(x.get("date") or ""))
+    avg_len = int(state.get("settings", {}).get("cycle_average_length", 28))
+    cycle_stats = calculate_cycle_stats(logs, cycle_average_length=avg_len)
+    latest_log = logs[-1] if logs else None
+    pacing = analyze_pacing_patterns(logs, min_occurrences=3)
+    rec = recommend_phase_training(
+        state.get("training_sessions", []),
+        cycle_stats,
+        latest_log=latest_log,
+        pacing_summary=pacing,
+    )
+    return {
+        "items": state.get("training_sessions", []),
+        "recommendation": rec,
+        "revision": state.get("revision", 0),
+    }
+
+
+@app.post("/api/training")
+def upsert_training_session(
+    request: Request,
+    payload: TrainingSessionPayload,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    item = _upsert_by_id(state.setdefault("training_sessions", []), payload.model_dump(), "tr")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"item": item, "revision": saved["revision"]}
+
+
+@app.delete("/api/training/{session_id}")
+def delete_training_session(
+    request: Request,
+    session_id: str,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    if not _delete_by_id(state.setdefault("training_sessions", []), session_id):
+        raise HTTPException(status_code=404, detail=f"Trainings-Session '{session_id}' nicht gefunden.")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"deleted_id": session_id, "revision": saved["revision"]}
+
+
 # --- Analyse-Endpunkte ---
 @app.get("/api/analysis/correlations")
 def analysis_correlations(
@@ -645,14 +920,37 @@ def analysis_correlations(
 ) -> Dict[str, Any]:
     storage = get_storage(request)
     state = storage.load()
-    logs = state.get("daily_logs", [])
+    logs = sorted(state.get("daily_logs", []), key=lambda x: str(x.get("date") or ""))
     flares = state.get("flare_ups", [])
-    avg_len = int(state.get("settings", {}).get("cycle_average_length", 28))
+    settings = state.get("settings", {})
+    avg_len = int(settings.get("cycle_average_length", 28))
+    lang = str(settings.get("language") or "de")
+    correlations = analyze_lag_correlations(logs, min_occurrences=min_occurrences)
+    cycle_stats = calculate_cycle_stats(logs, cycle_average_length=avg_len)
+    pacing_summary = analyze_pacing_patterns(logs, min_occurrences=min_occurrences)
+    latest_log = logs[-1] if logs else None
     return {
-        "correlations": analyze_lag_correlations(logs, min_occurrences=min_occurrences),
-        "cycle_stats": calculate_cycle_stats(logs, cycle_average_length=avg_len),
+        "correlations": correlations,
+        "cycle_stats": cycle_stats,
         "measure_effectiveness": summarize_measure_effectiveness(flares),
-        "pacing_summary": analyze_pacing_patterns(logs, min_occurrences=min_occurrences),
+        "pacing_summary": pacing_summary,
+        "neutral_alternatives": suggest_neutral_alternatives(
+            correlations, state.get("ampel_items", []), lang=lang
+        ),
+        "contextual_knowledge": select_contextual_knowledge_cards(
+            state.get("knowledge_cards", []),
+            logs,
+            state.get("lab_entries", []),
+            cycle_stats,
+            correlations=correlations,
+            limit=3,
+        ),
+        "training_recommendation": recommend_phase_training(
+            state.get("training_sessions", []),
+            cycle_stats,
+            latest_log=latest_log,
+            pacing_summary=pacing_summary,
+        ),
         "disclaimer": "Hinweis: Alle Auswertungen sind rein beschreibende Beobachtungen ohne medizinische Diagnosefunktion.",
     }
 
@@ -727,6 +1025,8 @@ def import_data(
             "flare_ups": len(saved.get("flare_ups", [])),
             "self_experiments": len(saved.get("self_experiments", [])),
             "lab_entries": len(saved.get("lab_entries", [])),
+            "knowledge_cards": len(saved.get("knowledge_cards", [])),
+            "training_sessions": len(saved.get("training_sessions", [])),
         },
     }
 

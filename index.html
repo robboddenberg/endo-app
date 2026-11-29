@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="de" data-theme="light">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#F5F1E8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Endo-App" />
-  <title>Endo-App | Persönlicher Selbsthilfe- &amp; Tracking-Begleiter</title>
+  <meta name="apple-mobile-web-app-title" content="Gutsy Circle" />
+  <title>Gutsy Circle (Endo-App) | Your body takes notes. So do you.</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -18,96 +18,134 @@
   <header class="top-bar no-print">
     <div class="top-bar-inner">
       <div class="brand-group">
-        <span class="brand-mark" aria-hidden="true">E</span>
+        <span class="brand-mark" aria-hidden="true" style="padding:3px;border-radius:11px;">
+          <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+            <path d="M32 13 C28 5, 38 3, 42 9 C45 13, 38 17, 32 13 Z" fill="#3B5842"/>
+            <path d="M32 13 C25 19, 15 28, 15 41 C15 51, 22 57, 32 57 C42 57, 49 51, 49 41 C49 28, 39 19, 32 13 Z" fill="#4A1F33"/>
+            <path d="M32 19 C27 23, 20 30, 20 40 C20 48, 25 53, 32 53 C39 53, 44 48, 44 40 C44 30, 37 23, 32 19 Z" fill="#F7EAEB"/>
+            <ellipse cx="32" cy="40" rx="9" ry="10" fill="#8F262E" opacity="0.88"/>
+            <circle cx="30" cy="37" r="1.4" fill="#D49535"/>
+            <circle cx="35" cy="40" r="1.4" fill="#FCFBF7"/>
+            <circle cx="31" cy="44" r="1.3" fill="#D49535"/>
+          </svg>
+        </span>
         <div>
-          <div class="brand-title">Endo-App</div>
-          <div class="brand-subtitle">Selbstbeobachtung &amp; Alltagshilfe</div>
+          <div class="brand-title">Gutsy Circle</div>
+          <div class="brand-subtitle" data-i18n="brand_subtitle">Your body takes notes. So do you.</div>
         </div>
       </div>
       <div class="top-actions">
-        <span id="mode-indicator" class="badge" title="Speichermodus">Lokal (PWA)</span>
-        <button type="button" id="btn-focus-toggle" class="btn btn-sm btn-ghost" aria-pressed="false" title="Reizreduzierter Fokus-Modus">Fokus</button>
-        <button type="button" id="btn-theme-toggle" class="btn btn-sm btn-ghost" title="Tag/Nacht-Modus wechseln">Nacht</button>
+        <div class="lang-switcher" role="group" aria-label="Language switcher">
+          <button type="button" class="lang-btn active" data-lang-select="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang-select="de" aria-pressed="false">DE</button>
+          <button type="button" class="lang-btn" data-lang-select="it" aria-pressed="false">IT</button>
+        </div>
+        <span id="mode-indicator" class="badge" title="Storage mode">Local (PWA)</span>
+        <button type="button" id="btn-focus-toggle" class="btn btn-sm btn-ghost" aria-pressed="false" data-i18n="focus_off" title="Focus mode">Focus</button>
+        <button type="button" id="btn-theme-toggle" class="btn btn-sm btn-ghost" data-i18n="theme_dark" title="Toggle day/night theme">Night</button>
       </div>
     </div>
   </header>
 
-  <!-- Hauptbereich mit 5 Tabs -->
+  <!-- Hauptbereich mit 5 stabilen Tabs -->
   <main id="app-main" class="app-main no-print">
 
-    <!-- ==================== TAB 1: HEUTE ==================== -->
+    <!-- ==================== TAB 1: HEUTE (TODAY) ==================== -->
     <section id="tab-heute" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-heute">
       <!-- 1-Tap Akut-Schub Notfall-Banner (Funktionale Warnfarbe) -->
       <div class="flare-emergency-banner">
         <div class="flare-banner-text">
-          <h2>Akuter Schmerz- oder Entzündungsschub?</h2>
-          <p>Reduzierte 1-Tap Oberfläche zum schnellen Festhalten von Ort, Stärke und Akut-Hilfe.</p>
+          <h2 data-i18n="flare_banner_title">Acute pain or inflammatory flare?</h2>
+          <p data-i18n="flare_banner_sub">Calm 1-tap screen for quick logging of location, intensity and soothing helpers.</p>
         </div>
-        <button type="button" id="btn-open-flare-modal" class="btn btn-flare">1-Tap Schub</button>
+        <button type="button" id="btn-open-flare-modal" class="btn btn-flare" data-i18n="flare_btn">1-Tap Flare</button>
       </div>
 
-      <!-- Zyklus-Kompass Card -->
+      <!-- Zyklus-Kompass & Heute fuer dich -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Persönlich kalibrierter Zyklus-Kompass</div>
-            <h1 class="card-title">Aktueller Stand &amp; Tagesimpuls</h1>
+            <div class="section-label" data-i18n="compass_kicker">Personally Calibrated Cycle Compass</div>
+            <h1 class="card-title" data-i18n="compass_title">Current Phase &amp; Daily Impulse</h1>
           </div>
           <div style="text-align:right;">
-            <span id="compass-cycle-day" class="badge badge-accent">Tag 14</span>
+            <span id="compass-cycle-day" class="badge badge-accent">Day 14</span>
             <span id="compass-phase-label" class="badge">Ovulation</span>
           </div>
         </div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div id="compass-phase-pain" class="kpi-value">0.0</div>
-            <div class="kpi-label">Phasen-Schmerz (&Oslash;)</div>
+            <div class="kpi-label" data-i18n="kpi_pain">Phase Pain (avg)</div>
           </div>
           <div class="kpi-box">
             <div id="compass-phase-infl" class="kpi-value">0.0</div>
-            <div class="kpi-label">Entzündung (&Oslash;)</div>
+            <div class="kpi-label" data-i18n="kpi_infl">Inflammation (avg)</div>
           </div>
           <div class="kpi-box">
             <div id="compass-phase-energy" class="kpi-value">0.0</div>
-            <div class="kpi-label">Energie (&Oslash;)</div>
+            <div class="kpi-label" data-i18n="kpi_energy">Energy (avg)</div>
           </div>
         </div>
         <div id="compass-daily-impulse" class="impulse-box">
-          Lade persönliche Zyklus-Statistik...
+          Loading personal cycle statistics...
         </div>
+
+        <!-- Heute fuer dich: Vernetzte Tages-Vorschau (im Fokus-Modus ausgeblendet) -->
+        <div class="focus-optional" style="margin-top:12px;">
+          <div class="section-label" data-i18n="today_for_you_kicker">Today For You (Linked to Your Log)</div>
+          <div id="today-for-you-box" class="today-preview-grid"></div>
+        </div>
+
         <div class="chart-container focus-optional" style="margin-top:12px;">
-          <div class="section-label" style="margin-bottom:4px;">Persönliche Zyklustag-Kurve (Schmerz vs. Energie)</div>
-          <canvas id="cycle-compass-canvas" class="cycle-canvas" aria-label="Zyklustag-Verlaufsgrafik"></canvas>
+          <div class="section-label" style="margin-bottom:4px;" data-i18n="curve_title">Personal Cycle Day Curve (Pain vs. Energy)</div>
+          <canvas id="cycle-compass-canvas" class="cycle-canvas" aria-label="Cycle day progression chart"></canvas>
         </div>
       </article>
 
-      <!-- 30-Sekunden Daily-Log Formular -->
+      <!-- 30-Sekunden Daily-Log Formular (Darm-Schwerpunkt zuerst) -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Tägliches Check-in</div>
-            <h2 class="card-title">30-Sekunden Daily-Log</h2>
-            <p class="card-subtitle">Erfasse deine wichtigsten Tageswerte oder tippe auf einen der letzten 7 Tage zum Nachsehen.</p>
+            <div class="section-label" data-i18n="checkin_kicker">Daily Gut &amp; Cycle Check-in</div>
+            <h2 class="card-title" data-i18n="checkin_title">30-Second Daily Log</h2>
+            <p class="card-subtitle" data-i18n="checkin_sub">Log your key body notes or tap any of the last 7 days to review.</p>
           </div>
         </div>
 
-        <div id="week-strip-heute" class="week-strip" aria-label="Schnellwahl der letzten 7 Tage"></div>
+        <div id="week-strip-heute" class="week-strip" aria-label="Quick select last 7 days"></div>
 
         <form id="daily-log-form">
           <div class="form-row form-group">
             <div>
-              <label class="form-label" for="log-date">Datum</label>
+              <label class="form-label" for="log-date" data-i18n="label_date">Date</label>
               <input type="date" id="log-date" class="input" required />
             </div>
             <div>
-              <label class="form-label" for="log-cycle-day">Zyklustag</label>
+              <label class="form-label" for="log-cycle-day" data-i18n="label_cycle_day">Cycle Day</label>
               <input type="number" id="log-cycle-day" class="input" min="1" max="60" value="14" required />
+            </div>
+          </div>
+
+          <!-- Darm & Verdauung (Schwerpunkt laut Gutsy Circle Briefing) -->
+          <div class="form-group">
+            <div class="form-label" data-i18n="label_digestion_tags">Gut &amp; Digestion (Core Focus)</div>
+            <div id="digestion-tag-cloud" class="tag-cloud"></div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="log-digestion-intensity">
+              <span data-i18n="label_digestion_intensity">Bloating / Gut Intensity</span>
+              <span id="badge-log-digestion" class="score-pill">2 / 10</span>
+            </label>
+            <div class="slider-wrap">
+              <input type="range" id="log-digestion-intensity" class="range-slider" min="0" max="10" step="1" value="2" />
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="log-pain">
-              <span>Schmerz-Intensität</span>
+              <span data-i18n="label_pain">Pain Intensity</span>
               <span id="badge-log-pain" class="score-pill">3 / 10</span>
             </label>
             <div class="slider-wrap">
@@ -117,7 +155,7 @@
 
           <div class="form-group">
             <label class="form-label" for="log-infl">
-              <span>Entzündungs- &amp; Druckgefühl</span>
+              <span data-i18n="label_infl">Inflammation &amp; Pressure</span>
               <span id="badge-log-infl" class="score-pill">3 / 10</span>
             </label>
             <div class="slider-wrap">
@@ -127,7 +165,7 @@
 
           <div class="form-group">
             <label class="form-label" for="log-energy">
-              <span>Energie- &amp; Belastungslevel</span>
+              <span data-i18n="label_energy">Energy &amp; Pacing Level</span>
               <span id="badge-log-energy" class="score-pill">7 / 10</span>
             </label>
             <div class="slider-wrap">
@@ -135,32 +173,70 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <div class="form-label">Ernährung &amp; Tagesfaktoren (Antippen)</div>
-            <div id="nutrition-tag-cloud" class="tag-cloud"></div>
-            <div style="display:flex;gap:8px;margin-top:8px;" class="focus-optional">
-              <input type="text" id="input-custom-tag" class="input" aria-label="Eigenes Ernährungs- oder Tagesfaktor-Tag" placeholder="Eigenes Tag ergänzen (z. B. kurkuma)" />
-              <button type="button" id="btn-add-custom-tag" class="btn btn-ghost">Hinzufügen</button>
+          <!-- Stimmung & Schlaf -->
+          <div class="form-group focus-optional">
+            <label class="form-label" for="log-mood">
+              <span data-i18n="label_mood">Mood &amp; Nervous System</span>
+              <span id="badge-log-mood" class="score-pill">6 / 10</span>
+            </label>
+            <div class="slider-wrap" style="margin-bottom:8px;">
+              <input type="range" id="log-mood" class="range-slider" min="1" max="10" step="1" value="6" />
             </div>
-          </div>
-
-          <div class="form-group">
-            <div class="form-label">Verdauung &amp; Bauchgefühl</div>
-            <div id="digestion-tag-cloud" class="tag-cloud"></div>
+            <div id="mood-tag-cloud" class="tag-cloud"></div>
           </div>
 
           <div class="form-row form-group focus-optional">
             <div>
-              <label class="form-label" for="log-activity-type">Bewegung / Aktivität</label>
-              <input type="text" id="log-activity-type" class="input" placeholder="z. B. Spaziergang, Yoga" value="Spaziergang" />
+              <label class="form-label" for="log-sleep">
+                <span data-i18n="label_sleep">Sleep Quality</span>
+                <span id="badge-log-sleep" class="score-pill">6 / 10</span>
+              </label>
+              <div class="slider-wrap">
+                <input type="range" id="log-sleep" class="range-slider" min="1" max="10" step="1" value="6" />
+              </div>
             </div>
             <div>
-              <label class="form-label" for="log-activity-intensity">Intensität</label>
+              <label class="form-label" for="log-sleep-hours" data-i18n="label_sleep_hours">Sleep Hours</label>
+              <input type="number" id="log-sleep-hours" class="input" min="0" max="24" step="0.5" value="7.5" />
+            </div>
+          </div>
+
+          <!-- Essen, Kaffee & Reaktionen -->
+          <div class="form-group">
+            <div class="form-label" data-i18n="label_food_tags">Food, Coffee &amp; Daily Factors (Tap)</div>
+            <div id="nutrition-tag-cloud" class="tag-cloud"></div>
+            <div style="display:flex;gap:8px;margin-top:8px;" class="focus-optional">
+              <input type="text" id="input-custom-tag" class="input" aria-label="Custom food or daily factor tag" placeholder="Add factor tag (e.g. matcha, oat)" />
+              <button type="button" id="btn-add-custom-tag" class="btn btn-ghost" data-i18n="btn_add_tag">Add</button>
+            </div>
+          </div>
+
+          <div class="form-row form-group focus-optional">
+            <div>
+              <label class="form-label" for="log-food-items">Mahlzeiten / Getraenke (optional)</label>
+              <input type="text" id="log-food-items" class="input" placeholder="e.g. oats, coffee, fennel tea" />
+            </div>
+            <div>
+              <label class="form-label" for="log-food-reaction" data-i18n="label_food_reaction">Reaction after food or coffee (optional)</label>
+              <input type="text" id="log-food-reaction" class="input" placeholder="e.g. calm, bloated after coffee" />
+            </div>
+          </div>
+
+          <!-- Inline Neutrale Beobachtung (Alternativen-Impuls ohne Gebot) -->
+          <div id="daily-log-alternatives-inline" class="focus-optional"></div>
+
+          <div class="form-row form-group focus-optional">
+            <div>
+              <label class="form-label" for="log-activity-type" data-i18n="label_activity">Movement / Activity</label>
+              <input type="text" id="log-activity-type" class="input" placeholder="e.g. Lagree, Walk, Mobility" value="Spaziergang" />
+            </div>
+            <div>
+              <label class="form-label" for="log-activity-intensity" data-i18n="label_intensity">Intensity</label>
               <select id="log-activity-intensity" class="select">
-                <option value="none">Ruhetag / Keine</option>
-                <option value="mild" selected>Sanft / Mild</option>
-                <option value="moderat">Moderat</option>
-                <option value="intensiv">Intensiv</option>
+                <option value="none">Rest day / None</option>
+                <option value="mild" selected>Gentle / Mild</option>
+                <option value="moderat">Moderate</option>
+                <option value="intensiv">Intensive</option>
               </select>
             </div>
           </div>
@@ -169,11 +245,11 @@
           <div id="custom-fields-form-area" class="focus-optional"></div>
 
           <div class="form-group focus-optional">
-            <label class="form-label" for="log-general-note">Kurze Tagesnotiz ("Wie fühle ich mich heute?")</label>
-            <textarea id="log-general-note" class="textarea" placeholder="Optionale Beobachtungen, Schlaf, Wärme..."></textarea>
+            <label class="form-label" for="log-general-note" data-i18n="label_general_note">Short note (How does my body feel today?)</label>
+            <textarea id="log-general-note" class="textarea" placeholder="Optional notes on warmth, digestion, cycle, rest..."></textarea>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block">Tages-Eintrag speichern</button>
+          <button type="submit" class="btn btn-primary btn-block" data-i18n="btn_save_log">Save Daily Note</button>
         </form>
       </article>
 
@@ -181,206 +257,307 @@
       <article class="card focus-optional">
         <div class="card-header">
           <div>
-            <div class="section-label">Notfall-Protokoll</div>
-            <h2 class="card-title">Zuletzt dokumentierte Akut-Schübe</h2>
+            <div class="section-label" data-i18n="recent_flares_kicker">Flare Log</div>
+            <h2 class="card-title" data-i18n="recent_flares_title">Recently Logged Acute Flares</h2>
           </div>
         </div>
         <div id="recent-flares-list" class="item-list"></div>
       </article>
     </section>
 
-    <!-- ==================== TAB 2: MUSTER ==================== -->
+    <!-- ==================== TAB 2: MUSTER (FLOW & FUEL) ==================== -->
     <section id="tab-muster" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-muster">
-      <!-- Jahres-Heatmap -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Langzeit-Verlauf (52 Wochen)</div>
-            <h2 class="card-title">Symptom- &amp; Entzündungs-Heatmap</h2>
-            <p class="card-subtitle">Jedes Kästchen zeigt die Tagesbelastung (Maximum aus Schmerz und Entzündung). Tippe auf ein Kästchen, um diesen Tag zu laden.</p>
+      <!-- Segmented Sub-View Navigation -->
+      <div class="subview-bar" role="group" aria-label="Patterns, Training and Nutrition subviews">
+        <button type="button" class="subview-btn active" data-muster-subview="patterns" aria-pressed="true" data-i18n="sub_muster">Patterns</button>
+        <button type="button" class="subview-btn" data-muster-subview="training" aria-pressed="false" data-i18n="sub_training">Training</button>
+        <button type="button" class="subview-btn" data-muster-subview="nutrition" aria-pressed="false" data-i18n="sub_nutrition">Kitchen &amp; Traffic Light</button>
+      </div>
+
+      <!-- SUB-VIEW 2A: PATTERNS & EXPERIMENTS -->
+      <div id="muster-subview-patterns" class="muster-subview">
+        <!-- Jahres-Heatmap -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">52 Weeks Overview</div>
+              <h2 class="card-title" data-i18n="heatmap_title">Symptom &amp; Inflammation Heatmap (52 Weeks)</h2>
+              <p class="card-subtitle" data-i18n="heatmap_sub">Each tile reflects your daily maximum of pain and inflammation. Tap a day to inspect it.</p>
+            </div>
           </div>
-        </div>
-        <div class="heatmap-scroll">
-          <div id="heatmap-grid" class="heatmap-grid" aria-label="Jahres-Heatmap"></div>
-        </div>
-        <div class="heatmap-legend">
-          <span class="legend-item"><span class="heat-cell" data-bucket="0" style="display:inline-block;"></span> 0 (Ruhe / Kein Eintrag)</span>
-          <span class="legend-item"><span class="heat-cell" data-bucket="1" style="display:inline-block;"></span> 1 bis 3 (Mild)</span>
-          <span class="legend-item"><span class="heat-cell" data-bucket="2" style="display:inline-block;"></span> 4 bis 6 (Moderat)</span>
-          <span class="legend-item"><span class="heat-cell" data-bucket="3" style="display:inline-block;"></span> 7 bis 10 (Ausgeprägt)</span>
-        </div>
-      </article>
-
-      <!-- Verzoegerungs-Detektiv -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">24h bis 72h Lag-Korrelation</div>
-            <h2 class="card-title">Verzögerungs-Detektiv</h2>
-            <p class="card-subtitle">Erkennt zeitversetzte Muster nach bestimmten Faktoren (ab n &ge; 3 Einträgen).</p>
+          <div class="heatmap-scroll">
+            <div id="heatmap-grid" class="heatmap-grid" aria-label="Annual Heatmap"></div>
           </div>
-        </div>
-        <div id="correlations-list" class="item-list"></div>
-      </article>
-
-      <!-- Wirkungs-Check & Energie-/Pacing-Spiegel -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Alltags-Beobachtung (Korrelativ)</div>
-            <h2 class="card-title">Akut-Helfer &amp; Pacing-Spiegel</h2>
-            <p class="card-subtitle">Auswertung deiner markierten Akut-Maßnahmen sowie Folgetage nach belastungsintensiven Tagen mit wenig Energie.</p>
+          <div class="heatmap-legend">
+            <span class="legend-item"><span class="heat-cell" data-bucket="0" style="display:inline-block;"></span> 0 (Calm / Empty)</span>
+            <span class="legend-item"><span class="heat-cell" data-bucket="1" style="display:inline-block;"></span> 1-3 (Mild)</span>
+            <span class="legend-item"><span class="heat-cell" data-bucket="2" style="display:inline-block;"></span> 4-6 (Moderate)</span>
+            <span class="legend-item"><span class="heat-cell" data-bucket="3" style="display:inline-block;"></span> 7-10 (Intense)</span>
           </div>
-        </div>
-        <div id="pacing-summary-box" class="impulse-box" style="margin-top:0;margin-bottom:12px;"></div>
-        <div class="section-label">Wirkungs-Check für Akut-Helfer</div>
-        <div id="measure-effectiveness-list" class="item-list"></div>
-      </article>
+        </article>
 
-      <!-- Persoenliche Ampel-Liste -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Persönliche Orientierung</div>
-            <h2 class="card-title">Ampel-Liste (Grün / Gelb / Rot)</h2>
-            <p class="card-subtitle">Was dir im Alltag fast immer guttut, was zyklusabhängig ist und was häufig triggert.</p>
+        <!-- Verzoegerungs-Detektiv -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">24h to 72h Lag Analysis</div>
+              <h2 class="card-title" data-i18n="detective_title">Delay Detective (+0h to +72h)</h2>
+              <p class="card-subtitle" data-i18n="detective_sub">Highlights time-lagged patterns across gut, pain and mood (minimum n &ge; 3 entries).</p>
+            </div>
           </div>
-        </div>
+          <div id="correlations-list" class="item-list"></div>
+        </article>
 
-        <div class="segmented-bar">
-          <button type="button" class="seg-btn active" data-ampel-filter="all" aria-pressed="true">Alle</button>
-          <button type="button" class="seg-btn" data-ampel-filter="green" aria-pressed="false">Grün</button>
-          <button type="button" class="seg-btn" data-ampel-filter="yellow" aria-pressed="false">Gelb</button>
-          <button type="button" class="seg-btn" data-ampel-filter="red" aria-pressed="false">Rot</button>
-        </div>
-
-        <div class="form-group">
-          <input type="search" id="ampel-search-input" class="input" aria-label="Ampel-Einträge durchsuchen" placeholder="Ampel-Einträge durchsuchen..." />
-        </div>
-
-        <div id="ampel-list" class="item-list" style="margin-bottom:14px;"></div>
-
-        <form id="ampel-add-form" class="card-subtle focus-optional">
-          <div class="section-label">Neues Element zur Ampel hinzufügen</div>
-          <div class="form-row form-group">
-            <input type="text" id="ampel-name" class="input" aria-label="Bezeichnung für Ampel-Eintrag" placeholder="Bezeichnung (z. B. Haferbrei)" required />
-            <select id="ampel-category" class="select" aria-label="Kategorie für Ampel-Eintrag">
-              <option value="nutrition">Ernährung</option>
-              <option value="activity">Bewegung / Routine</option>
-            </select>
-            <select id="ampel-status" class="select" aria-label="Ampel-Status">
-              <option value="green">Grün (Gut verträglich)</option>
-              <option value="yellow">Gelb (Zyklusabhängig)</option>
-              <option value="red">Rot (Häufiger Trigger)</option>
-            </select>
+        <!-- Neutrale Muster-Alternativen -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Observation Alternatives</div>
+              <h2 class="card-title" data-i18n="alternatives_title">Neutral Pattern Notes &amp; Experiment Ideas</h2>
+            </div>
           </div>
-          <div class="form-group">
-            <input type="text" id="ampel-notes" class="input" aria-label="Eigene Beobachtung zum Ampel-Eintrag" placeholder="Eigene Beobachtung dazu..." />
-          </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Zur Ampel hinzufügen</button>
-        </form>
+          <div id="neutral-alternatives-list" class="item-list"></div>
+        </article>
 
-        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-card);">
-          <div class="section-label">5-Minuten-Schub-Küche (gekoppelt an grüne Basis)</div>
-          <p class="card-subtitle" style="margin-bottom:10px;">Eigene schnelle, gut verträgliche Gerichte für entscheidungsfreie Tage.</p>
-          <div id="recipes-list" class="item-list" style="margin-bottom:12px;"></div>
-          <form id="recipe-add-form" class="card-subtle focus-optional">
+        <!-- Wirkungs-Check & Energie-/Pacing-Spiegel -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Correlative Observation</div>
+              <h2 class="card-title" data-i18n="pacing_title">Acute Helpers &amp; Pacing Mirror</h2>
+              <p class="card-subtitle">Compares follow-up days after high-strain / low-energy days and summarizes rated flare helpers.</p>
+            </div>
+          </div>
+          <div id="pacing-summary-box" class="impulse-box" style="margin-top:0;margin-bottom:12px;"></div>
+          <div class="section-label">Acute Helper Effectiveness</div>
+          <div id="measure-effectiveness-list" class="item-list"></div>
+        </article>
+
+        <!-- Selbst-Experimente -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Before / After Comparison</div>
+              <h2 class="card-title">Self-Experiment Tracker</h2>
+              <p class="card-subtitle">Compares your average scores during a test window against the equal period right before it.</p>
+            </div>
+          </div>
+
+          <div id="experiments-list"></div>
+
+          <form id="experiment-add-form" class="card-subtle focus-optional" style="margin-top:12px;">
+            <div class="section-label">Start New Self-Experiment</div>
+            <div class="form-group">
+              <input type="text" id="exp-title" class="input" aria-label="Title of self-experiment" placeholder="Title (e.g. 2 weeks matcha instead of espresso)" required />
+            </div>
             <div class="form-row form-group">
-              <input type="text" id="rec-title" class="input" aria-label="Gericht für Schub-Küche" placeholder="Gericht (z. B. Warmer Reis mit Fenchel)" required />
-              <input type="number" id="rec-prep" class="input" aria-label="Zubereitungszeit in Minuten" min="1" max="120" value="5" placeholder="Minuten" />
-              <input type="text" id="rec-phase" class="input" aria-label="Passende Phase" placeholder="Phase (z. B. Schubtage)" />
+              <div>
+                <label class="form-label" for="exp-start">Start date</label>
+                <input type="date" id="exp-start" class="input" required />
+              </div>
+              <div>
+                <label class="form-label" for="exp-end">End date (optional)</label>
+                <input type="date" id="exp-end" class="input" />
+              </div>
             </div>
             <div class="form-group">
-              <input type="text" id="rec-notes" class="input" aria-label="Zubereitungshinweis" placeholder="Kurze Zutaten-Notiz..." />
+              <input type="text" id="exp-hypothesis" class="input" aria-label="Observation goal" placeholder="Observation goal (e.g. bloating and afternoon energy)" />
             </div>
-            <button type="submit" class="btn btn-ghost btn-sm">Gericht merken</button>
+            <button type="submit" class="btn btn-ghost btn-sm">Save Experiment</button>
           </form>
-        </div>
-      </article>
+        </article>
+      </div>
 
-      <!-- Selbst-Experimente -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Vorher / Nachher Vergleich</div>
-            <h2 class="card-title">Selbst-Experiment-Tracker</h2>
-            <p class="card-subtitle">Vergleicht deine durchschnittliche Symptomlast während eines Tests mit dem gleichen Zeitraum davor.</p>
-          </div>
-        </div>
-
-        <div id="experiments-list"></div>
-
-        <form id="experiment-add-form" class="card-subtle focus-optional" style="margin-top:12px;">
-          <div class="section-label">Neues Selbst-Experiment starten</div>
-          <div class="form-group">
-            <input type="text" id="exp-title" class="input" aria-label="Titel des Selbst-Experiments" placeholder="Titel (z. B. 3 Wochen ohne Gluten)" required />
-          </div>
-          <div class="form-row form-group">
+      <!-- SUB-VIEW 2B: CYCLE-ADAPTED LOW-IMPACT & LAGREE TRAINING -->
+      <div id="muster-subview-training" class="muster-subview" style="display:none;">
+        <article class="card">
+          <div class="card-header">
             <div>
-              <label class="form-label" for="exp-start">Startdatum</label>
-              <input type="date" id="exp-start" class="input" required />
-            </div>
-            <div>
-              <label class="form-label" for="exp-end">Enddatum (optional)</label>
-              <input type="date" id="exp-end" class="input" />
+              <div class="section-label">Strength, Pelvic Floor &amp; Nervous System</div>
+              <h2 class="card-title" data-i18n="training_title">Cycle-Adapted Low-Impact &amp; Lagree</h2>
+              <p class="card-subtitle" data-i18n="training_sub">Adjusts automatically to your cycle phase and latest pain or energy check-in.</p>
             </div>
           </div>
-          <div class="form-group">
-            <input type="text" id="exp-hypothesis" class="input" aria-label="Beobachtungsziel des Experiments" placeholder="Beobachtungsziel (z. B. Veränderung von Blähbauch &amp; Energie)" />
+
+          <div id="training-recommendation-banner" style="margin-bottom:14px;"></div>
+          <div id="training-sessions-list" class="item-list" style="margin-bottom:14px;"></div>
+
+          <form id="training-add-form" class="card-subtle focus-optional">
+            <div class="section-label">Add Custom Low-Impact Session</div>
+            <div class="form-row form-group">
+              <input type="text" id="tr-title" class="input" aria-label="Training title" placeholder="Session (e.g. 20 Min Reformer Core)" required />
+              <select id="tr-phase" class="select" aria-label="Cycle phase">
+                <option value="menstruation">Menstruation</option>
+                <option value="follicular">Follicular</option>
+                <option value="ovulation">Ovulation</option>
+                <option value="luteal">Luteal</option>
+              </select>
+            </div>
+            <div class="form-row form-group">
+              <input type="text" id="tr-style" class="input" aria-label="Training style" placeholder="Style (e.g. Lagree, Pilates, Mobility)" value="Low-Impact" />
+              <input type="number" id="tr-duration" class="input" aria-label="Duration minutes" min="5" max="120" value="25" />
+              <select id="tr-intensity" class="select" aria-label="Intensity">
+                <option value="restorative">Restorative</option>
+                <option value="mild" selected>Mild / Low-Impact</option>
+                <option value="moderat">Moderate Strength</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <input type="text" id="tr-notes" class="input" aria-label="Focus notes" placeholder="Notes on breathing, pacing or pelvic floor..." />
+            </div>
+            <button type="submit" class="btn btn-ghost btn-sm">Add Session</button>
+          </form>
+        </article>
+      </div>
+
+      <!-- SUB-VIEW 2C: ADAPTIVE PROTEIN KITCHEN & TRAFFIC LIGHT -->
+      <div id="muster-subview-nutrition" class="muster-subview" style="display:none;">
+        <!-- Adaptive Protein Kitchen & 5-Min Recipes -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Gut-Gentle &amp; Protein-Annotated</div>
+              <h2 class="card-title" data-i18n="recipes_title">Adaptive Protein Kitchen &amp; 5-Minute Dishes</h2>
+              <p class="card-subtitle" data-i18n="recipes_sub">Automatically checked against your red traffic light list with protein info for muscle support.</p>
+            </div>
           </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Experiment speichern</button>
-        </form>
-      </article>
+
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;font-size:0.84rem;font-weight:600;">
+            <input type="checkbox" id="toggle-hide-red-conflicts" style="width:18px;height:18px;accent-color:var(--primary-accent);" />
+            <span data-i18n="hide_red_label">Hide dishes with red traffic light conflicts</span>
+          </label>
+
+          <div id="recipes-list" class="item-list" style="margin-bottom:14px;"></div>
+
+          <form id="recipe-add-form" class="card-subtle focus-optional">
+            <div class="section-label">Add Dish to Kitchen</div>
+            <div class="form-row form-group">
+              <input type="text" id="rec-title" class="input" aria-label="Dish title" placeholder="Dish (e.g. Warm Lentil &amp; Ginger Bowl)" required />
+              <input type="number" id="rec-prep" class="input" aria-label="Prep minutes" min="1" max="120" value="8" placeholder="Minutes" />
+              <input type="number" id="rec-protein" class="input" aria-label="Protein grams" min="0" max="150" value="24" placeholder="Protein (g)" />
+            </div>
+            <div class="form-row form-group">
+              <input type="text" id="rec-phase" class="input" aria-label="Recommended phase" placeholder="Phase (e.g. Luteal, Flares)" />
+              <input type="text" id="rec-ingredients" class="input" aria-label="Main ingredients comma-separated" placeholder="Ingredients (e.g. oats, hemp, ginger)" />
+            </div>
+            <div class="form-group">
+              <input type="text" id="rec-notes" class="input" aria-label="Preparation note" placeholder="Short preparation note..." />
+            </div>
+            <button type="submit" class="btn btn-ghost btn-sm">Save Dish</button>
+          </form>
+        </article>
+
+        <!-- Persoenliche Ampel-Liste -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Personal Tolerance Map</div>
+              <h2 class="card-title" data-i18n="ampel_title">Personal Traffic Light (Green / Yellow / Red)</h2>
+              <p class="card-subtitle">What usually feels gentle, what depends on your cycle phase, and what tends to trigger discomfort.</p>
+            </div>
+          </div>
+
+          <div class="segmented-bar">
+            <button type="button" class="seg-btn active" data-ampel-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="seg-btn" data-ampel-filter="green" aria-pressed="false">Green</button>
+            <button type="button" class="seg-btn" data-ampel-filter="yellow" aria-pressed="false">Yellow</button>
+            <button type="button" class="seg-btn" data-ampel-filter="red" aria-pressed="false">Red</button>
+          </div>
+
+          <div class="form-group">
+            <input type="search" id="ampel-search-input" class="input" aria-label="Search traffic light entries" placeholder="Search traffic light entries..." />
+          </div>
+
+          <div id="ampel-list" class="item-list" style="margin-bottom:14px;"></div>
+
+          <form id="ampel-add-form" class="card-subtle focus-optional">
+            <div class="section-label">Add Traffic Light Item</div>
+            <div class="form-row form-group">
+              <input type="text" id="ampel-name" class="input" aria-label="Item name" placeholder="Name (e.g. Porridge, Matcha, Coffee)" required />
+              <select id="ampel-category" class="select" aria-label="Category">
+                <option value="nutrition">Nutrition</option>
+                <option value="activity">Movement / Routine</option>
+              </select>
+              <select id="ampel-status" class="select" aria-label="Status">
+                <option value="green">Green (Well tolerated)</option>
+                <option value="yellow">Yellow (Cycle dependent)</option>
+                <option value="red">Red (Frequent trigger)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <input type="text" id="ampel-notes" class="input" aria-label="Observation note" placeholder="Your personal observation..." />
+            </div>
+            <button type="submit" class="btn btn-ghost btn-sm">Add to Traffic Light</button>
+          </form>
+        </article>
+      </div>
     </section>
 
-    <!-- ==================== TAB 3: TRESOR ==================== -->
+    <!-- ==================== TAB 3: TRESOR (DOCTOR VAULT) ==================== -->
     <section id="tab-tresor" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tresor">
       <!-- 1-Klick Arzttermin-Dossier Card -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Vorbereitung für Facharzt &amp; Sprechstunde</div>
-            <h2 class="card-title">1-Klick Arzttermin-Dossier (PDF / Druck)</h2>
-            <p class="card-subtitle">Bündelt deine 30/90-Tage-Übersicht, Verzögerungsmuster, Experimente, Laborwerte und offenen Fragen auf 1 bis 2 sachlichen Seiten.</p>
+            <div class="section-label">Doctor Visit &amp; Specialist Prep</div>
+            <h2 class="card-title" data-i18n="dossier_title">1-Click Doctor Visit Dossier (PDF / Print)</h2>
+            <p class="card-subtitle" data-i18n="dossier_sub">Bundles your 30/90-day patterns, gut focus, mood, sleep, lab charts and adopted questions.</p>
           </div>
         </div>
-        <button type="button" id="btn-print-dossier" class="btn btn-primary btn-block">
-          Arzttermin-Dossier (PDF) generieren
+        <button type="button" id="btn-print-dossier" class="btn btn-primary btn-block" data-i18n="btn_generate_dossier">
+          Generate Doctor Dossier (PDF)
         </button>
+      </article>
+
+      <!-- Offene Fragen fuer den naechsten Arztbesuch (Prominent wegen "Ask your doctor" Workflow) -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Conversation Guide</div>
+            <h2 class="card-title" data-i18n="questions_title">Ask Your Doctor: Open Questions</h2>
+          </div>
+        </div>
+
+        <div id="doctor-questions-list" class="item-list" style="margin-bottom:14px;"></div>
+
+        <form id="question-add-form" style="display:flex;gap:8px;">
+          <input type="text" id="question-input" class="input" aria-label="New doctor question" placeholder="Write a question for your next visit..." required />
+          <button type="submit" class="btn btn-primary" data-i18n="btn_note_question">Add Question</button>
+        </form>
       </article>
 
       <!-- Laborwerte-Verlaufsgrafik (HTML5 Canvas) -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Blutwerte &amp; Verlauf</div>
-            <h2 class="card-title">Laborwerte-Tresor</h2>
+            <div class="section-label">Blood Markers &amp; Trends</div>
+            <h2 class="card-title" data-i18n="labs_title">Lab Results Vault</h2>
           </div>
         </div>
 
         <div id="lab-param-bar" class="segmented-bar"></div>
 
         <div class="chart-container" style="margin-bottom:12px;">
-          <canvas id="lab-chart-canvas" class="lab-canvas" aria-label="Laborwerte Verlaufsgrafik"></canvas>
+          <canvas id="lab-chart-canvas" class="lab-canvas" aria-label="Lab results trend chart"></canvas>
         </div>
 
         <div id="lab-entries-list" class="item-list" style="margin-bottom:14px;"></div>
 
         <form id="lab-add-form" class="card-subtle focus-optional">
-          <div class="section-label">Neuen Laborwert eintragen</div>
+          <div class="section-label">Add Lab Value</div>
           <div class="form-row form-group">
-            <input type="date" id="lab-date" class="input" aria-label="Datum des Laborwerts" required />
-            <input type="text" id="lab-parameter" class="input" aria-label="Labor-Parameter" placeholder="Parameter (z. B. CRP, Ferritin)" required />
+            <input type="date" id="lab-date" class="input" aria-label="Date of lab test" required />
+            <input type="text" id="lab-parameter" class="input" aria-label="Parameter name" placeholder="Parameter (e.g. Ferritin, CRP)" required />
           </div>
           <div class="form-row form-group">
-            <input type="number" step="0.01" id="lab-value" class="input" aria-label="Messwert" placeholder="Messwert (z. B. 2.4)" required />
-            <input type="text" id="lab-unit" class="input" aria-label="Einheit des Messwerts" placeholder="Einheit (z. B. mg/l)" />
-            <input type="text" id="lab-ref" class="input" aria-label="Referenzbereich" placeholder="Referenz (z. B. &lt; 5.0)" />
+            <input type="number" step="0.01" id="lab-value" class="input" aria-label="Measured value" placeholder="Value (e.g. 24)" required />
+            <input type="text" id="lab-unit" class="input" aria-label="Unit" placeholder="Unit (e.g. ug/l)" />
+            <input type="text" id="lab-ref" class="input" aria-label="Reference range" placeholder="Ref (e.g. > 30)" />
           </div>
           <div class="form-group">
-            <input type="text" id="lab-notes" class="input" aria-label="Anmerkung zum Laborwert" placeholder="Optionale Anmerkung..." />
+            <input type="text" id="lab-notes" class="input" aria-label="Lab notes" placeholder="Optional note..." />
           </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Laborwert speichern</button>
+          <button type="submit" class="btn btn-ghost btn-sm">Save Lab Value</button>
         </form>
       </article>
 
@@ -388,126 +565,210 @@
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Dokumentation</div>
-            <h2 class="card-title">Befund- &amp; Arztbrief-Archiv</h2>
+            <div class="section-label">Visit Records</div>
+            <h2 class="card-title" data-i18n="notes_title">Medical Notes &amp; Visit Summaries</h2>
           </div>
         </div>
 
         <div id="medical-notes-list" class="item-list" style="margin-bottom:14px;"></div>
 
         <form id="medical-note-form" class="card-subtle focus-optional">
-          <div class="section-label">Neuen Befund / Termin-Bericht festhalten</div>
+          <div class="section-label">Save Visit Summary</div>
           <div class="form-row form-group">
-            <input type="date" id="note-date" class="input" aria-label="Datum des Befunds" required />
-            <input type="text" id="note-doctor-type" class="input" aria-label="Fachrichtung" placeholder="Fachrichtung (z. B. Gynäkologie)" required />
+            <input type="date" id="note-date" class="input" aria-label="Date of medical note" required />
+            <input type="text" id="note-doctor-type" class="input" aria-label="Specialty" placeholder="Specialty (e.g. Gynecology)" required />
           </div>
           <div class="form-group">
-            <textarea id="note-summary" class="textarea" aria-label="Zusammenfassung des Befunds" placeholder="Kernergebnisse und besprochene nächste Schritte..." required></textarea>
+            <textarea id="note-summary" class="textarea" aria-label="Visit summary" placeholder="Key takeaways and next steps..." required></textarea>
           </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Befund speichern</button>
+          <button type="submit" class="btn btn-ghost btn-sm">Save Summary</button>
         </form>
       </article>
 
-      <!-- Offene Fragen fuer den naechsten Arztbesuch -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Gesprächsleitfaden</div>
-            <h2 class="card-title">Offene Fragen für den nächsten Arzttermin</h2>
-          </div>
-        </div>
-
-        <div id="doctor-questions-list" class="item-list" style="margin-bottom:14px;"></div>
-
-        <form id="question-add-form" style="display:flex;gap:8px;">
-          <input type="text" id="question-input" class="input" aria-label="Neue Frage für den Arztbesuch" placeholder="Neue Frage notieren..." required />
-          <button type="submit" class="btn btn-primary">Notieren</button>
-        </form>
-      </article>
-    </section>
-
-    <!-- ==================== TAB 4: RADAR ==================== -->
-    <section id="tab-radar" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-radar">
-      <!-- PubMed Studien-Radar -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Multi-Keyword &amp; Themencluster</div>
-            <h2 class="card-title">PubMed Studien-Radar</h2>
-            <p class="card-subtitle">Kuratierte und deduplizierte Forschungsübersicht zu Endometriose, viszeraler Entzündung, Bauchfell und Diagnostik-Lücke.</p>
-          </div>
-        </div>
-
-        <div id="study-cluster-bar" class="segmented-bar"></div>
-
-        <div class="form-group">
-          <input type="search" id="study-search-input" class="input" aria-label="Studien filtern" placeholder="Studien nach Stichwort, PMID oder Thema filtern..." />
-        </div>
-
-        <div id="studies-list"></div>
-      </article>
-
-      <!-- Termin-Agent Suchprofile -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <div class="section-label">Versorgungsangebote in der Nähe</div>
-            <h2 class="card-title">Termin-Agent (Suchprofile)</h2>
-            <p class="card-subtitle">Hinterlegte Direktprofile für Osteopathie, Lymphdrainage und Spezialsprechstunden.</p>
-          </div>
-        </div>
-
+      <!-- Termin-Agent Suchprofile (Aufklappbar im Tresor) -->
+      <details class="card focus-optional">
+        <summary style="cursor:pointer;font-weight:700;font-size:0.96rem;color:var(--text-main);" data-i18n="appointments_title">
+          Local Care &amp; Appointment Links
+        </summary>
+        <p class="card-subtitle" style="margin-top:6px;margin-bottom:12px;">
+          Saved direct links for pelvic floor physiotherapy, osteopathy and specialist clinics.
+        </p>
         <div id="appointments-list" class="item-list" style="margin-bottom:14px;"></div>
 
-        <form id="appointment-add-form" class="card-subtle focus-optional">
-          <div class="section-label">Neues Suchprofil anlegen</div>
+        <form id="appointment-add-form" class="card-subtle">
+          <div class="section-label">Add Search Profile</div>
           <div class="form-group">
-            <input type="text" id="app-service-name" class="input" aria-label="Fachbereich für Terminprofil" placeholder="Fachbereich (z. B. Beckenbodentherapie)" required />
+            <input type="text" id="app-service-name" class="input" aria-label="Specialty name" placeholder="Specialty (e.g. Pelvic Floor Physio)" required />
           </div>
           <div class="form-row form-group">
-            <input type="text" id="app-zip" class="input" aria-label="Postleitzahl" placeholder="PLZ (z. B. 10115)" value="10115" />
-            <input type="number" id="app-radius" class="input" aria-label="Suchradius in Kilometern" placeholder="Radius km" value="15" min="1" max="200" />
+            <input type="text" id="app-zip" class="input" aria-label="Postal code" placeholder="Postal Code" value="10115" />
+            <input type="number" id="app-radius" class="input" aria-label="Radius in km" placeholder="Radius km" value="15" min="1" max="200" />
           </div>
           <div class="form-group">
-            <input type="url" id="app-url" class="input" aria-label="Buchungs-URL" placeholder="Buchungs-URL (https://...)" />
+            <input type="url" id="app-url" class="input" aria-label="Booking URL" placeholder="Booking URL (https://...)" />
           </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Suchprofil speichern</button>
+          <button type="submit" class="btn btn-ghost btn-sm">Save Search Profile</button>
         </form>
-      </article>
+      </details>
     </section>
 
-    <!-- ==================== TAB 5: MEHR ==================== -->
+    <!-- ==================== TAB 4: RADAR (KNOWLEDGE HUB) ==================== -->
+    <section id="tab-radar" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-radar">
+      <!-- Segmented Sub-View Navigation -->
+      <div class="subview-bar" role="group" aria-label="Knowledge Hub, Studies and CMS subviews">
+        <button type="button" class="subview-btn active" data-radar-subview="knowledge" aria-pressed="true" data-i18n="sub_knowledge_hub">Knowledge Hub</button>
+        <button type="button" class="subview-btn" data-radar-subview="studies" aria-pressed="false" data-i18n="sub_studies">Study Radar</button>
+        <button type="button" class="subview-btn" data-radar-subview="cms" aria-pressed="false" data-i18n="sub_cms">Editor / CMS</button>
+      </div>
+
+      <!-- SUB-VIEW 4A: KNOWLEDGE HUB (DEFAULT) -->
+      <div id="radar-subview-knowledge" class="radar-subview">
+        <!-- Kontextuell passende Karten -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label" data-i18n="contextual_kicker">Matched to Your Recent Logs &amp; Labs</div>
+              <h2 class="card-title" data-i18n="knowledge_title">Gutsy Circle Knowledge Hub</h2>
+              <p class="card-subtitle" data-i18n="knowledge_sub">Source-checked bite-sized cards linked to your own logs and lab results.</p>
+            </div>
+          </div>
+          <div id="contextual-knowledge-list" class="item-list"></div>
+        </article>
+
+        <!-- Durchsuchbare Themenbibliothek -->
+        <article class="card">
+          <div class="section-label">All Verified Topics (8 Categories)</div>
+          <div id="knowledge-category-bar" class="segmented-bar"></div>
+          <div class="form-group">
+            <input type="search" id="knowledge-search-input" class="input" aria-label="Filter knowledge cards" placeholder="Search cards, symptoms, sources..." />
+          </div>
+          <div id="knowledge-cards-list" class="item-list"></div>
+        </article>
+      </div>
+
+      <!-- SUB-VIEW 4B: PUBMED STUDIEN-RADAR -->
+      <div id="radar-subview-studies" class="radar-subview" style="display:none;">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Multi-Keyword &amp; Topic Clusters</div>
+              <h2 class="card-title">PubMed Study Radar</h2>
+              <p class="card-subtitle">Curated research digest on endometriosis, visceral inflammation, peritoneal mechanisms and diagnostic gaps.</p>
+            </div>
+          </div>
+
+          <div id="study-cluster-bar" class="segmented-bar"></div>
+
+          <div class="form-group">
+            <input type="search" id="study-search-input" class="input" aria-label="Filter studies" placeholder="Filter studies by keyword, PMID or topic..." />
+          </div>
+
+          <div id="studies-list"></div>
+        </article>
+      </div>
+
+      <!-- SUB-VIEW 4C: KNOWLEDGE HUB CMS / JSON EDITOR -->
+      <div id="radar-subview-cms" class="radar-subview" style="display:none;">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-label">Lightweight Curation Without App Updates</div>
+              <h2 class="card-title" data-i18n="cms_title">Knowledge Hub Editor (CMS)</h2>
+              <p class="card-subtitle" data-i18n="cms_sub">Add or edit source-checked knowledge cards without app updates (or import JSON).</p>
+            </div>
+          </div>
+
+          <form id="knowledge-cms-form" class="card-subtle" style="margin-bottom:14px;">
+            <div class="form-row form-group">
+              <select id="cms-category" class="select" aria-label="Card category">
+                <option value="cycle">Cycle</option>
+                <option value="gut">Gut</option>
+                <option value="nutrition">Nutrition</option>
+                <option value="movement">Movement</option>
+                <option value="labs">Lab Values</option>
+                <option value="pain">Pain</option>
+                <option value="mind">Mind &amp; Sleep</option>
+                <option value="doctor_visit">Doctor Visit</option>
+              </select>
+              <input type="text" id="cms-title" class="input" aria-label="Card headline" placeholder="Card headline (factual, neutral)" required />
+            </div>
+            <div class="form-group">
+              <textarea id="cms-summary" class="textarea" aria-label="Card summary" placeholder="Short, calm summary without promises or diagnoses..." required></textarea>
+            </div>
+            <div class="form-row form-group">
+              <input type="text" id="cms-source-title" class="input" aria-label="Source title" placeholder="Source title (e.g. WHO Guideline)" required />
+              <input type="text" id="cms-source-publisher" class="input" aria-label="Publisher" placeholder="Publisher (e.g. WHO / PubMed)" />
+              <input type="number" id="cms-source-year" class="input" aria-label="Publication year" min="1990" max="2035" value="2025" />
+            </div>
+            <div class="form-group">
+              <input type="url" id="cms-source-url" class="input" aria-label="Source URL" placeholder="https://pubmed.ncbi.nlm.nih.gov/..." required />
+            </div>
+            <div class="form-group">
+              <input type="text" id="cms-ask-doctor" class="input" aria-label="Ask your doctor question" placeholder="Optional Ask Your Doctor question..." />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Publish Card Locally</button>
+          </form>
+
+          <div class="card-subtle">
+            <div class="section-label">Batch JSON Import (Carlotta Content Update)</div>
+            <p class="card-subtitle" style="margin-bottom:10px;">Import a verified JSON array of knowledge cards directly without updating app code.</p>
+            <label class="btn btn-ghost btn-block" style="cursor:pointer;">
+              <span>Import Knowledge Hub JSON</span>
+              <input type="file" id="input-knowledge-import-json" accept="application/json,.json" style="display:none;" />
+            </label>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: MEHR (MORE) ==================== -->
     <section id="tab-mehr" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-mehr">
+      <!-- Sprache / Language -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">DE / EN / IT Prepared</div>
+            <h2 class="card-title" data-i18n="settings_lang_title">App Language (EN / DE / IT)</h2>
+            <p class="card-subtitle">English first for Europe &amp; international circle; German and Italian built in.</p>
+          </div>
+        </div>
+        <div class="segmented-bar" id="settings-lang-bar">
+          <button type="button" class="seg-btn active" data-lang-select="en" aria-pressed="true">English (EN)</button>
+          <button type="button" class="seg-btn" data-lang-select="de" aria-pressed="false">Deutsch (DE)</button>
+          <button type="button" class="seg-btn" data-lang-select="it" aria-pressed="false">Italiano (IT)</button>
+        </div>
+      </article>
+
       <!-- Eigene Tracking-Felder & Zykluslaenge -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Individualisierung</div>
-            <h2 class="card-title">Eigene Tracking-Felder &amp; Zyklus</h2>
+            <div class="section-label">Customization</div>
+            <h2 class="card-title" data-i18n="settings_cycle_title">Custom Fields &amp; Cycle Length</h2>
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="setting-cycle-length">Durchschnittliche Zykluslänge (Tage)</label>
+          <label class="form-label" for="setting-cycle-length">Average cycle length (days)</label>
           <div style="display:flex;gap:8px;">
             <input type="number" id="setting-cycle-length" class="input" min="15" max="60" value="28" />
-            <button type="button" id="btn-save-cycle-length" class="btn btn-primary">Speichern</button>
+            <button type="button" id="btn-save-cycle-length" class="btn btn-primary">Save</button>
           </div>
         </div>
 
-        <div class="section-label" style="margin-top:16px;">Aktive Zusatzfelder im Daily-Log</div>
+        <div class="section-label" style="margin-top:16px;">Active Custom Fields in Daily Log</div>
         <div id="custom-fields-config-list" class="item-list" style="margin-bottom:14px;"></div>
 
         <form id="custom-field-add-form" class="card-subtle">
-          <div class="section-label">Eigenes Tracking-Feld erstellen</div>
+          <div class="section-label">Create Custom Field</div>
           <div class="form-row form-group">
-            <input type="text" id="cf-new-label" class="input" aria-label="Name des neuen Tracking-Felds" placeholder="Name (z. B. Schlafqualität)" required />
-            <select id="cf-new-type" class="select" aria-label="Feldtyp auswählen">
-              <option value="scale_10">Skala 0 bis 10</option>
-              <option value="boolean">Ja / Nein Checkbox</option>
+            <input type="text" id="cf-new-label" class="input" aria-label="Custom field label" placeholder="Name (e.g. Pelvic tension)" required />
+            <select id="cf-new-type" class="select" aria-label="Field type">
+              <option value="scale_10">Scale 0 to 10</option>
+              <option value="boolean">Yes / No Checkbox</option>
             </select>
           </div>
-          <button type="submit" class="btn btn-ghost btn-sm">Feld hinzufügen</button>
+          <button type="submit" class="btn btn-ghost btn-sm">Add Field</button>
         </form>
       </article>
 
@@ -515,15 +776,15 @@
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Privatsphäre auf dem Mobilgerät</div>
-            <h2 class="card-title">Optionale 4-stellige PIN-Sperre</h2>
+            <div class="section-label">On-Device Privacy</div>
+            <h2 class="card-title" data-i18n="settings_pin_title">Optional 4-Digit Local PIN Lock</h2>
           </div>
-          <span id="pin-status-badge" class="badge">Deaktiviert</span>
+          <span id="pin-status-badge" class="badge">Disabled</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input type="password" id="setting-pin-input" class="input" aria-label="4-stellige PIN festlegen" maxlength="4" inputmode="numeric" placeholder="4 Ziffern (z. B. 1234)" style="flex:1;min-width:140px;" />
-          <button type="button" id="btn-save-pin" class="btn btn-primary">PIN aktivieren</button>
-          <button type="button" id="btn-clear-pin" class="btn btn-ghost">PIN entfernen</button>
+          <input type="password" id="setting-pin-input" class="input" aria-label="Set 4-digit PIN" maxlength="4" inputmode="numeric" placeholder="4 digits (e.g. 1234)" style="flex:1;min-width:140px;" />
+          <button type="button" id="btn-save-pin" class="btn btn-primary">Enable PIN</button>
+          <button type="button" id="btn-clear-pin" class="btn btn-ghost">Remove PIN</button>
         </div>
       </article>
 
@@ -531,42 +792,45 @@
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">100 % Datenhoheit (IndexedDB &amp; JSON)</div>
-            <h2 class="card-title">Backup, Demo-Daten &amp; Export</h2>
+            <div class="section-label">100% Data Sovereignty (IndexedDB &amp; JSON)</div>
+            <h2 class="card-title" data-i18n="settings_backup_title">Backup, Demo Data &amp; Export</h2>
           </div>
         </div>
         <div class="item-list">
           <button type="button" id="btn-export-json" class="btn btn-primary btn-block">
-            JSON-Export herunterladen
+            Download JSON Export
           </button>
           <label class="btn btn-ghost btn-block" style="cursor:pointer;">
-            <span>JSON-Import hochladen</span>
+            <span>Upload JSON Import</span>
             <input type="file" id="input-import-json" accept="application/json,.json" style="display:none;" />
           </label>
           <button type="button" id="btn-load-demo" class="btn btn-ghost btn-block">
-            90-Tage Demo-Daten laden
+            Load 90-Day Demo Data
           </button>
           <button type="button" id="btn-reset-all" class="btn btn-ghost btn-block" style="color:var(--secondary-accent);">
-            Alle Daten löschen
+            Erase All Local Data
           </button>
         </div>
       </article>
 
-      <!-- Handbuch Link -->
+      <!-- Website Concept & Handbuch Link -->
       <article class="card">
         <div class="card-header">
           <div>
-            <div class="section-label">Dokumentation &amp; Hilfe</div>
-            <h2 class="card-title">Nutzerhandbuch</h2>
-            <p class="card-subtitle">Erklärung aller Funktionen, Verzögerungs-Analyse und iPhone Home-Screen Installation.</p>
+            <div class="section-label">Community &amp; Documentation</div>
+            <h2 class="card-title" data-i18n="settings_handbuch_title">User Guide &amp; Website Concept</h2>
+            <p class="card-subtitle">Explore The Circle community prototype, brand guidelines and iPhone home-screen guide.</p>
           </div>
         </div>
-        <a href="./handbuch.html" class="btn btn-ghost btn-block">Nutzerhandbuch öffnen (handbuch.html)</a>
+        <div class="item-list">
+          <a href="./community.html" class="btn btn-primary btn-block" data-i18n="btn_open_community">Open Gutsy Circle Community Website Concept</a>
+          <a href="./handbuch.html" class="btn btn-ghost btn-block" data-i18n="btn_open_handbook">Open User Guide (handbuch.html)</a>
+        </div>
       </article>
     </section>
 
-    <footer class="compliance-notice">
-      Hinweis zur Zweckbestimmung: Die Endo-App dient ausschließlich der persönlichen Dokumentation und Selbstbeobachtung (Hilfe zur Selbsthilfe). Sie ist kein Medizinprodukt, stellt keine Diagnosen und ersetzt keine ärztliche Beratung.
+    <footer class="compliance-notice" data-i18n="compliance_footer">
+      Hinweis zur Zweckbestimmung: Die Endo-App / Gutsy Circle dient ausschliesslich der persoenlichen Dokumentation und Selbstbeobachtung (Hilfe zur Selbsthilfe). Sie ist kein Medizinprodukt, stellt keine Diagnosen und ersetzt keine aerztliche Beratung.
     </footer>
   </main>
 
@@ -575,16 +839,16 @@
     <div class="modal-sheet flare-high-contrast">
       <div class="card-header">
         <div>
-          <div class="section-label" style="color:#E07A68;">Reizarmer Akut-Modus</div>
-          <h2 id="flare-modal-title" class="card-title">Akuten Schub protokollieren</h2>
+          <div class="section-label" style="color:#E2B2B7;">Calm Low-Stimulus Flare Mode</div>
+          <h2 id="flare-modal-title" class="card-title">Log Acute Flare</h2>
         </div>
-        <button type="button" id="btn-close-flare-modal" class="btn btn-sm btn-ghost">&times; Schließen</button>
+        <button type="button" id="btn-close-flare-modal" class="btn btn-sm btn-ghost">&times; Close</button>
       </div>
 
       <form id="flare-up-form">
         <div class="form-group">
           <label class="form-label" for="flare-init-pain">
-            <span>Aktuelle Schmerzstärke</span>
+            <span>Current Pain Intensity</span>
             <span id="badge-flare-init" class="score-pill score-critical">7 / 10</span>
           </label>
           <input type="range" id="flare-init-pain" class="range-slider high-alert" min="0" max="10" value="7" />
@@ -592,38 +856,38 @@
 
         <div class="form-group">
           <label class="form-label" for="flare-peak-pain">
-            <span>Spitzenwert (Peak)</span>
+            <span>Peak Intensity</span>
             <span id="badge-flare-peak" class="score-pill score-critical">8 / 10</span>
           </label>
           <input type="range" id="flare-peak-pain" class="range-slider high-alert" min="0" max="10" value="8" />
         </div>
 
         <div class="form-group">
-          <div class="form-label">Wo sitzt der Schmerz / Druck? (1-Tap)</div>
+          <div class="form-label">Where is the pain / pressure? (1-Tap)</div>
           <div id="flare-locations-cloud" class="tag-cloud"></div>
         </div>
 
         <div class="form-group">
-          <div class="form-label">Was hilft dir gerade? (Akut-Helfer Checkliste)</div>
+          <div class="form-label">What helps right now? (Flare Helpers)</div>
           <div id="flare-measures-cloud" class="tag-cloud"></div>
         </div>
 
         <div class="form-group">
-          <div class="form-label">Optional: Wie gut haben diese Helfer entlastet?</div>
+          <div class="form-label">Optional: How much relief did these helpers give?</div>
           <div id="flare-measure-ratings"></div>
         </div>
 
-        <details class="form-group focus-optional" style="background:#2C2622;border:1px solid #544940;border-radius:10px;padding:10px;">
-          <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:#F5F1E8;">5-Minuten-Schub-Küche (Ideen ohne Nachdenken)</summary>
-          <div id="modal-recipes-preview" style="margin-top:8px;font-size:0.8rem;color:#D7CFC4;"></div>
+        <details class="form-group focus-optional" style="background:#2C2428;border:1px solid #594B52;border-radius:10px;padding:10px;">
+          <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:#F5F1E8;">5-Minute Gentle Kitchen (No-Thinking Ideas)</summary>
+          <div id="modal-recipes-preview" style="margin-top:8px;font-size:0.8rem;color:#DFD7C8;"></div>
         </details>
 
         <div class="form-group">
-          <label class="form-label" for="flare-notes">Kurze Notiz (optional)</label>
-          <input type="text" id="flare-notes" class="input" placeholder="z. B. plötzlich nach dem Aufstehen..." style="background:#2C2622;color:#F5F1E8;border-color:#544940;" />
+          <label class="form-label" for="flare-notes">Short Note (optional)</label>
+          <input type="text" id="flare-notes" class="input" placeholder="e.g. started after waking up..." style="background:#2C2428;color:#F5F1E8;border-color:#594B52;" />
         </div>
 
-        <button type="submit" class="btn btn-flare btn-block">Schub jetzt speichern</button>
+        <button type="submit" class="btn btn-flare btn-block">Save Acute Flare</button>
       </form>
     </div>
   </div>
@@ -631,15 +895,15 @@
   <!-- ==================== PIN LOCK MODAL ==================== -->
   <div id="pin-lock-modal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
     <div class="modal-sheet">
-      <div class="section-label">Privatsphäre-Schutz</div>
-      <h2 id="pin-modal-title" class="card-title" style="margin-bottom:8px;">Endo-App entsperren</h2>
-      <p class="card-subtitle" style="margin-bottom:14px;">Bitte gib deine 4-stellige PIN ein.</p>
+      <div class="section-label">Privacy Lock</div>
+      <h2 id="pin-modal-title" class="card-title" style="margin-bottom:8px;">Unlock Gutsy Circle</h2>
+      <p class="card-subtitle" style="margin-bottom:14px;">Please enter your 4-digit local PIN.</p>
       <form id="pin-unlock-form">
         <div class="form-group">
-          <input type="password" id="pin-unlock-input" class="input" aria-label="4-stellige PIN zum Entsperren" maxlength="4" inputmode="numeric" placeholder="4-stellige PIN" required />
+          <input type="password" id="pin-unlock-input" class="input" aria-label="4-digit unlock PIN" maxlength="4" inputmode="numeric" placeholder="4-digit PIN" required />
         </div>
         <p id="pin-unlock-error" role="alert" style="color:var(--secondary-accent);font-size:0.82rem;margin-bottom:10px;"></p>
-        <button type="submit" class="btn btn-primary btn-block">Entsperren</button>
+        <button type="submit" class="btn btn-primary btn-block">Unlock</button>
       </form>
     </div>
   </div>
@@ -647,36 +911,37 @@
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div id="app-toast" class="no-print" role="status" aria-live="polite" style="display:none;position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:90;background:var(--text-main);color:var(--bg-card);padding:10px 18px;border-radius:999px;font-size:0.84rem;font-weight:600;box-shadow:var(--shadow-card);"></div>
 
-  <!-- ==================== PRINT ONLY DOSSIER CONTAINER (PHASE 6) ==================== -->
-  <section id="print-dossier-root" class="print-only-dossier" aria-label="Arzttermin-Dossier Druckansicht"></section>
+  <!-- ==================== PRINT ONLY DOSSIER CONTAINER ==================== -->
+  <section id="print-dossier-root" class="print-only-dossier" aria-label="Doctor Dossier Print View"></section>
 
-  <!-- ==================== FIXED BOTTOM TAB BAR (5 TABS) ==================== -->
-  <nav id="bottom-tab-nav" class="bottom-tab-bar no-print" aria-label="Hauptnavigation">
-    <div class="bottom-tab-inner" role="tablist" aria-label="Bereiche der Endo-App">
+  <!-- ==================== FIXED BOTTOM TAB BAR (5 STABILE TABS) ==================== -->
+  <nav id="bottom-tab-nav" class="bottom-tab-bar no-print" aria-label="Main navigation">
+    <div class="bottom-tab-inner" role="tablist" aria-label="Sections of Gutsy Circle / Endo-App">
       <button type="button" id="tab-btn-heute" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-heute" data-tab="heute">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Heute</span>
+        <span data-i18n="nav_heute">Today</span>
       </button>
       <button type="button" id="tab-btn-muster" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-muster" data-tab="muster">
         <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        <span>Muster</span>
+        <span data-i18n="nav_muster">Flow &amp; Fuel</span>
       </button>
       <button type="button" id="tab-btn-tresor" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-tresor" data-tab="tresor">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        <span>Tresor</span>
+        <span data-i18n="nav_tresor">Doctor Vault</span>
       </button>
       <button type="button" id="tab-btn-radar" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-radar" data-tab="radar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <span>Radar</span>
+        <span data-i18n="nav_radar">Knowledge</span>
       </button>
       <button type="button" id="tab-btn-mehr" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-mehr" data-tab="mehr">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Mehr</span>
+        <span data-i18n="nav_mehr">More</span>
       </button>
     </div>
   </nav>
 
   <!-- Scripts (Relative Pfade fuer GitHub Pages & lokales Backend) -->
+  <script src="./js/i18n.js"></script>
   <script src="./js/logic_client.js"></script>
   <script src="./js/db.js"></script>
   <script src="./js/components/charts.js"></script>

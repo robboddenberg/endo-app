@@ -9,7 +9,11 @@ from backend.app.logic import (
     calculate_cycle_stats,
     determine_cycle_phase,
     evaluate_experiment,
+    filter_and_annotate_recipes,
     get_annual_heatmap_data,
+    recommend_phase_training,
+    select_contextual_knowledge_cards,
+    suggest_neutral_alternatives,
     summarize_measure_effectiveness,
 )
 from scripts.appointment_watcher import is_safe_public_url
@@ -246,3 +250,137 @@ def test_appointment_watcher_ssrf_protection() -> None:
     assert is_safe_public_url("http://192.168.1.10/admin") is False
     assert is_safe_public_url("javascript:alert(1)") is False
     assert is_safe_public_url("https://8.8.8.8/termin") is True
+
+
+def test_contextual_knowledge_selection() -> None:
+    """Prueft Kontext-Matching von Wissenskarten anhand von Logs, Ferritin-Laborwert und Phase."""
+    demo = generate_initial_data(reference_date=date(2026, 11, 23))
+    cycle_stats = calculate_cycle_stats(demo["daily_logs"], 28)
+    correlations = analyze_lag_correlations(demo["daily_logs"], min_occurrences=3)
+    labs = [{"date": "2026-11-20", "parameter": "Ferritin", "value": 18.0, "unit": "ug/l"}]
+    logs = list(demo["daily_logs"]) + [
+        {
+            "date": "2026-11-24",
+            "cycle_day": 14,
+            "pain_score": 4,
+            "inflammation_score": 4,
+            "energy_score": 6,
+            "digestion_intensity": 8,
+            "digestion_tags": ["blähbauch"],
+            "nutrition_tags": ["kaffee"],
+            "food_items": ["kaffee"],
+        }
+    ]
+    cards = list(demo["knowledge_cards"]) + [
+        {
+            "id": "kc_archived_test",
+            "category": "labs",
+            "title": "Archivierte Karte",
+            "summary": "Sollte nicht erscheinen",
+            "source_url": "https://www.who.int/",
+            "context_triggers": ["ferritin", "blähbauch"],
+            "is_archived": True,
+        }
+    ]
+    top = select_contextual_knowledge_cards(cards, logs, labs, cycle_stats, correlations=correlations, limit=3)
+    assert len(top) == 3
+    assert all(c["id"] != "kc_archived_test" for c in top)
+    assert all(isinstance(c["match_reasons"], list) and len(c["match_reasons"]) >= 1 for c in top)
+    assert any(c["category"] in ("labs", "gut", "nutrition") for c in top)
+
+
+def test_adaptive_recipe_ampel_conflict_detection() -> None:
+    """Prueft Erkennung roter Ampel-Konflikte sowie hide_red_conflicts Filterung."""
+    recipes = [
+        {
+            "id": "rec_conflict",
+            "title": "Espresso Weizen-Toast",
+            "prep_minutes": 5,
+            "protein_g": 12,
+            "ingredients": ["Weizenbrot", "Kaffee"],
+            "trigger_tags": ["glutenhaltig", "kaffee"],
+            "cycle_phases": ["luteal"],
+        },
+        {
+            "id": "rec_safe",
+            "title": "Warmer Quinoa-Hirse-Topf",
+            "prep_minutes": 10,
+            "protein_g": 28,
+            "ingredients": ["Quinoa", "Kuerbis", "Hanfsamen"],
+            "trigger_tags": [],
+            "cycle_phases": ["follicular"],
+        },
+    ]
+    ampel = [
+        {"id": "a1", "name": "Weizenbrot", "status": "red", "category": "nutrition"},
+        {"id": "a2", "name": "Quinoa", "status": "green", "category": "nutrition"},
+    ]
+    annotated = filter_and_annotate_recipes(recipes, ampel, current_phase="follicular", hide_red_conflicts=False)
+    assert len(annotated) == 2
+    assert annotated[0]["id"] == "rec_safe"
+    assert annotated[0]["phase_match"] is True
+    assert annotated[0]["ampel_status"] == "compatible"
+    conflict_rec = next(r for r in annotated if r["id"] == "rec_conflict")
+    assert conflict_rec["ampel_status"] == "red_conflict"
+    assert "Weizenbrot" in conflict_rec["conflicting_ampel_items"]
+
+    filtered = filter_and_annotate_recipes(recipes, ampel, current_phase="follicular", hide_red_conflicts=True)
+    assert [r["id"] for r in filtered] == ["rec_safe"]
+
+
+def test_phase_training_recommendation_and_flare_downgrade() -> None:
+    """Prueft phasenbasiertes Training sowie automatischen Restorative-Schutz bei Schub/Energie-Tief."""
+    demo = generate_initial_data(reference_date=date(2026, 11, 23))
+    sessions = demo["training_sessions"]
+
+    # Normale Follikelphase -> Lagree Core
+    stats_fol = {"current_phase": "follicular", "current_phase_label": "Follikelphase"}
+    normal_log = {"pain_score": 2, "energy_score": 8}
+    rec_norm = recommend_phase_training(sessions, stats_fol, latest_log=normal_log)
+    assert rec_norm["safety_downgrade"] is False
+    assert rec_norm["target_phase"] == "follicular"
+    assert rec_norm["recommended_sessions"][0]["phase"] == "follicular"
+
+    # Akuter Schmerz (>= 7) erzwingt Restorative-Downgrade
+    high_pain_log = {"pain_score": 8, "energy_score": 6}
+    rec_safe = recommend_phase_training(sessions, stats_fol, latest_log=high_pain_log)
+    assert rec_safe["safety_downgrade"] is True
+    assert rec_safe["target_phase"] == "flare_restorative"
+    assert rec_safe["recommended_sessions"][0]["intensity"] == "restorative"
+
+
+def test_neutral_alternatives_and_mood_sleep_cycle_stats() -> None:
+    """Prueft neutrale Kaffee/Gluten-Alternativen ohne Heilversprechen und erweiterte Phase-Statistiken."""
+    demo = generate_initial_data(reference_date=date(2026, 11, 23))
+    stats = calculate_cycle_stats(demo["daily_logs"], cycle_average_length=28)
+    fol = stats["phase_averages"]["follicular"]
+    assert fol["avg_mood"] is not None
+    assert fol["avg_sleep"] is not None
+    assert fol["gut_unruhig_pct"] is not None
+
+    synthetic_corrs = [
+        {"tag": "kaffee", "offset_label": "t+24h", "n": 5, "pain_delta": 1.6, "inflammation_delta": 0.9},
+        {"tag": "glutenhaltig", "offset_label": "t+24h", "n": 4, "pain_delta": 2.1, "inflammation_delta": 1.2},
+    ]
+    for lang in ("en", "de", "it"):
+        alts = suggest_neutral_alternatives(synthetic_corrs, demo["ampel_items"], lang=lang)
+        assert len(alts) >= 2
+        assert "\u2013" not in alts[0]["observation"]
+        assert "\u2014" not in alts[0]["observation"]
+        assert len(alts[0]["alternatives"]) >= 2
+
+
+def test_demo_data_gutsy_circle_seeds() -> None:
+    """Prueft alle Gutsy Circle Seeds im 90-Tage Demo-Datensatz."""
+    demo = generate_initial_data(reference_date=date(2026, 11, 23))
+    assert demo["settings"]["language"] == "en"
+    assert len(demo["knowledge_cards"]) >= 8
+    assert len(demo["training_sessions"]) >= 5
+    assert len(demo["flare_recipes"]) >= 6
+    assert all(r.get("protein_g") is not None for r in demo["flare_recipes"])
+    assert all(str(c.get("source_url", "")).startswith("https://") for c in demo["knowledge_cards"])
+    assert all("en" in (c.get("i18n") or {}) and "it" in (c.get("i18n") or {}) for c in demo["knowledge_cards"])
+    sample_log = demo["daily_logs"][0]
+    for key in ("mood_score", "sleep_score", "sleep_hours", "digestion_intensity", "food_items"):
+        assert key in sample_log
+

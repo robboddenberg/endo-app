@@ -1,7 +1,9 @@
 /* ==========================================================================
-   Endo-App Stylesheet (Warm Beige Editorial System & Print Dossier Engine)
-   Grundsatz: Ruhige Beigetoene als Basis, funktionale Akzentfarben nur dort,
-   wo sie echten Informationswert liefern (Warnung, Ampel, Akut-Schub, Heatmap).
+   Gutsy Circle (Endo-App) Stylesheet
+   Warmes Editorial-System & Print Dossier Engine
+   Grundsatz: Ruhiges Creme (#F5F1E8) als Basis, tiefes Feigen-Pflaumenbraun
+   (#4A1F33), Feigenblattgruen (#3B5842) und warmes Honiggelb (#D49535).
+   Funktionales Rot (#8F262E) nur bei echtem Informationswert (Ampel, Akut).
    ========================================================================== */
 
 :root {
@@ -18,72 +20,88 @@
   --text-muted: #5C534A;
   --text-subtle: #6F655B;
 
-  /* Funktionale Primärfarbe (Gedaempftes Salbei/Oliv fuer aktive Steuerung) */
-  --primary-accent: #3A5443;
-  --primary-accent-hover: #2E4436;
-  --primary-accent-light: #E8EFE9;
-  --primary-accent-text: #3A5443;
+  /* Gutsy Circle Brand & Akzent-Tokens (Feige & Pflaume) */
+  --primary-accent: #4A1F33;
+  --primary-accent-hover: #321322;
+  --primary-accent-light: #F2E7EC;
+  --primary-accent-text: #4A1F33;
+  --brand-plum: #4A1F33;
+  --fig-leaf: #3B5842;
+  --fig-leaf-light: #E6EFE8;
+  --honey-gold: #D49535;
+  --honey-ink: #84550C;
+  --honey-soft: #F8EEDB;
+  --fig-rose: #E2B2B7;
+  --fig-rose-soft: #F7EAEB;
 
-  /* Funktionale Sekundaer-/Akutfarbe (Terrakotta/Aubergine fuer Schub & Trigger) */
-  --secondary-accent: #8A392B;
-  --secondary-accent-light: #F7EAE6;
+  /* Funktionale Sekundaer-/Akutfarbe (Dunkelrot ausschliesslich funktional) */
+  --secondary-accent: #8F262E;
+  --secondary-accent-light: #F7E5E6;
 
   /* Semantische Farben (ausschliesslich fuer Ampel, Heatmap und Signale) */
   --badge-green-bg: #E6F0E8;
   --badge-green-fg: #265938;
-  --badge-yellow-bg: #F6EDD9;
-  --badge-yellow-fg: #8A5A10;
-  --badge-red-bg: #F6E4E1;
-  --badge-red-fg: #992B1E;
+  --badge-yellow-bg: #F8EEDB;
+  --badge-yellow-fg: #84550C;
+  --badge-red-bg: #F7E5E6;
+  --badge-red-fg: #8F262E;
 
-  /* Heatmap Buckets (0 = Sand neutral, 1 = Mild Salbei, 2 = Moderat Ocker, 3 = Hoch Terrakotta) */
+  /* Heatmap Buckets (0 = Sand neutral, 1 = Mild Salbei, 2 = Honig, 3 = Feigenrot) */
   --heat-0: #EAE3D5;
-  --heat-1: #C7D8CA;
-  --heat-2: #E2C28B;
-  --heat-3: #C86D5B;
+  --heat-1: #C2D4C6;
+  --heat-2: #DFB56B;
+  --heat-3: #A9444B;
 
   /* Layout, Radien & Elevation */
   --radius-card: 16px;
   --radius-sm: 10px;
   --radius-pill: 999px;
   --shadow-subtle: 0 1px 3px rgba(36, 31, 27, 0.05), 0 1px 2px rgba(36, 31, 27, 0.03);
-  --shadow-card: 0 6px 16px -4px rgba(36, 31, 27, 0.06), 0 2px 6px -1px rgba(36, 31, 27, 0.03);
+  --shadow-card: 0 6px 16px -4px rgba(74, 31, 51, 0.08), 0 2px 6px -1px rgba(36, 31, 27, 0.04);
 
   /* Typografie */
   --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 [data-theme="dark"] {
-  --bg-app: #1B1815;
-  --bg-card: #25211D;
-  --bg-subtle: #302B26;
-  --bg-elevated: #2C2722;
-  --border-card: #3B342E;
-  --border-strong: #52483F;
+  --bg-app: #1B1618;
+  --bg-card: #251F22;
+  --bg-subtle: #31292D;
+  --bg-elevated: #2C2428;
+  --border-card: #42383D;
+  --border-strong: #594B52;
 
   --text-main: #F3EFE6;
-  --text-muted: #C2B8AC;
-  --text-subtle: #A69B8F;
+  --text-muted: #C7BDC1;
+  --text-subtle: #ADA1A6;
 
-  --primary-accent: #2F6346;
-  --primary-accent-hover: #3B7856;
-  --primary-accent-light: #243328;
-  --primary-accent-text: #8FBC9C;
+  --primary-accent: #6E334E;
+  --primary-accent-hover: #803D5C;
+  --primary-accent-light: #35212A;
+  --primary-accent-text: #DFA8BE;
+  --brand-plum: #DFA8BE;
+  --fig-leaf: #8FBC9C;
+  --fig-leaf-light: #243328;
+  --honey-gold: #E4B254;
+  --honey-ink: #F2CE84;
+  --honey-soft: #382E1B;
+  --fig-rose: #C88C94;
+  --fig-rose-soft: #3B252A;
 
-  --secondary-accent: #D46F5D;
-  --secondary-accent-light: #3A231F;
+  --secondary-accent: #DE787E;
+  --secondary-accent-light: #3C2023;
 
   --badge-green-bg: #213528;
   --badge-green-fg: #9CD0AA;
   --badge-yellow-bg: #382E1B;
-  --badge-yellow-fg: #E9C47A;
-  --badge-red-bg: #3B221F;
-  --badge-red-fg: #F09C91;
+  --badge-yellow-fg: #F2CE84;
+  --badge-red-bg: #3C2023;
+  --badge-red-fg: #F09EA3;
 
-  --heat-0: #332D27;
+  --heat-0: #332B2E;
   --heat-1: #3E5946;
   --heat-2: #8C6B34;
-  --heat-3: #A94A39;
+  --heat-3: #9D4148;
 }
 
 * {
@@ -814,6 +832,175 @@ canvas.cycle-canvas {
   color: #FFFFFF;
 }
 
+/* Gutsy Circle Komponenten: Sprachwahl, Subviews, Knowledge Hub, Training & Kueche */
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+}
+
+.lang-btn {
+  min-height: 44px;
+  min-width: 40px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lang-btn.active {
+  background: var(--primary-accent);
+  color: #FFFFFF;
+}
+
+.subview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  margin-bottom: 14px;
+}
+
+.subview-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.subview-btn.active {
+  background: var(--bg-card);
+  color: var(--primary-accent-text);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-subtle);
+}
+
+.today-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.today-preview-pill {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.today-preview-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fig-leaf);
+  margin-bottom: 4px;
+}
+
+.knowledge-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-card);
+  padding: 16px;
+  box-shadow: var(--shadow-subtle);
+}
+
+.knowledge-card.contextual {
+  border-left: 4px solid var(--honey-gold);
+  background: linear-gradient(180deg, var(--bg-card) 0%, var(--honey-soft) 160%);
+}
+
+[data-theme="dark"] .knowledge-card.contextual {
+  background: var(--bg-card);
+}
+
+.source-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--fig-leaf-light);
+  border: 1px solid color-mix(in srgb, var(--fig-leaf) 26%, var(--border-card));
+  font-size: 0.8rem;
+  color: var(--text-main);
+}
+
+.source-box a {
+  color: var(--fig-leaf);
+  font-weight: 650;
+  text-decoration: underline;
+  word-break: break-word;
+}
+
+.ask-doctor-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-accent-light);
+  border: 1px dashed color-mix(in srgb, var(--primary-accent) 40%, var(--border-strong));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.training-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-card);
+  border-left: 4px solid var(--fig-leaf);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.protein-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--fig-leaf-light);
+  color: var(--fig-leaf);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.conflict-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--honey-soft);
+  border: 1px solid color-mix(in srgb, var(--honey-gold) 45%, var(--border-card));
+  color: var(--honey-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.neutral-alt-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--fig-rose-soft);
+  border: 1px solid color-mix(in srgb, var(--primary-accent) 24%, var(--border-card));
+}
+
 /* Disclaimer Footer */
 .compliance-notice {
   font-size: 0.75rem;
@@ -835,6 +1022,8 @@ canvas.cycle-canvas {
 @media print {
   .bottom-tab-bar,
   .top-bar,
+  .subview-bar,
+  .lang-switcher,
   .btn,
   .no-print,
   .flare-emergency-banner,

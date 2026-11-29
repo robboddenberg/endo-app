@@ -22,7 +22,11 @@
     "studies",
     "appointment_profiles",
     "flare_recipes",
+    "knowledge_cards",
+    "training_sessions",
   ];
+
+  const SUPPORTED_LANGUAGES = ["en", "de", "it"];
 
   function isPlainObject(val) {
     return Boolean(val) && typeof val === "object" && !Array.isArray(val);
@@ -74,6 +78,7 @@
           pin_enabled: false,
           cycle_average_length: 28,
           theme_mode: "light",
+          language: "en",
           custom_fields: [
             {
               id: "cf_bloating_level",
@@ -108,6 +113,8 @@
         studies: [],
         appointment_profiles: [],
         flare_recipes: [],
+        knowledge_cards: [],
+        training_sessions: [],
       };
     }
 
@@ -135,6 +142,8 @@
           mergedSettings.cycle_average_length = Math.round(cycleLen);
         }
         mergedSettings.theme_mode = mergedSettings.theme_mode === "dark" ? "dark" : "light";
+        const rawLang = String(mergedSettings.language || "en").trim().toLowerCase();
+        mergedSettings.language = SUPPORTED_LANGUAGES.includes(rawLang) ? rawLang : "en";
         if (!Array.isArray(mergedSettings.custom_fields)) {
           mergedSettings.custom_fields = out.settings.custom_fields;
         }

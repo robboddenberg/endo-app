@@ -83,7 +83,7 @@
   function extractTags(log) {
     const seen = new Set();
     const out = [];
-    ["nutrition_tags", "digestion_tags", "tags"].forEach((field) => {
+    ["nutrition_tags", "digestion_tags", "food_items", "mood_tags", "tags"].forEach((field) => {
       const list = log && Array.isArray(log[field]) ? log[field] : [];
       list.forEach((raw) => {
         if (typeof raw === "string" && raw.trim()) {
@@ -169,6 +169,33 @@
         const energyDelta = round2(avgEnergy - baseEnergy);
         const maxAbsDelta = round2(Math.max(Math.abs(painDelta), Math.abs(inflDelta)));
 
+        const expMood = exposedLogs
+          .map((x) => x.mood_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const baseMood = baselineLogs
+          .map((x) => x.mood_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const avgMood = expMood.length ? round2(mean(expMood)) : null;
+        const moodDelta = expMood.length && baseMood.length ? round2(avgMood - mean(baseMood)) : null;
+
+        const expSleep = exposedLogs
+          .map((x) => x.sleep_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const baseSleep = baselineLogs
+          .map((x) => x.sleep_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const avgSleep = expSleep.length ? round2(mean(expSleep)) : null;
+        const sleepDelta = expSleep.length && baseSleep.length ? round2(avgSleep - mean(baseSleep)) : null;
+
+        const unruhigCount = exposedLogs.filter(
+          (x) => String(x.digestion_score || "").trim().toLowerCase() === "unruhig"
+        ).length;
+        const gutUnruhigRate = nCount > 0 ? round2(unruhigCount / nCount) : 0;
+
         const neutralHint =
           `Verzögerungs-Detektiv: An Tagen (${offset.label}) nach '${tag}' lag dein ` +
           `Schmerzscore im Schnitt ${formatSigned(painDelta, 1)} Punkte und dein Entzündungsscore ` +
@@ -190,6 +217,11 @@
           avg_energy: avgEnergy,
           baseline_energy: baseEnergy,
           energy_delta: energyDelta,
+          avg_mood: avgMood,
+          mood_delta: moodDelta,
+          avg_sleep: avgSleep,
+          sleep_delta: sleepDelta,
+          gut_unruhig_rate: gutUnruhigRate,
           max_abs_delta: maxAbsDelta,
           neutral_hint: neutralHint,
         });
@@ -280,11 +312,25 @@
     ["menstruation", "follicular", "ovulation", "luteal"].forEach((ph) => {
       const bucket = byPhase[ph] || [];
       if (bucket.length) {
+        const moodVals = bucket
+          .map((x) => x.mood_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const sleepVals = bucket
+          .map((x) => x.sleep_score)
+          .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+          .map(Number);
+        const unruhigCount = bucket.filter(
+          (x) => String(x.digestion_score || "").trim().toLowerCase() === "unruhig"
+        ).length;
         phaseAverages[ph] = {
           count: bucket.length,
           avg_pain: round2(mean(bucket.map((x) => safeNum(x.pain_score)))),
           avg_inflammation: round2(mean(bucket.map((x) => safeNum(x.inflammation_score)))),
           avg_energy: round2(mean(bucket.map((x) => safeNum(x.energy_score)))),
+          avg_mood: moodVals.length ? round2(mean(moodVals)) : null,
+          avg_sleep: sleepVals.length ? round2(mean(sleepVals)) : null,
+          gut_unruhig_pct: Math.round((unruhigCount / bucket.length) * 1000) / 10,
         };
       }
     });
@@ -561,19 +607,425 @@
     };
   }
 
+  const ALTERNATIVE_CATALOG = {
+    kaffee: {
+      keywords: ["kaffee", "coffee", "espresso", "koffein"],
+      alternatives: {
+        de: ["Lupinenkaffee", "Mild gebrühter Matcha mit Haferdrink", "Zichorien- oder Kräuteraufguss"],
+        en: ["Lupin coffee", "Mild matcha with oat drink", "Roasted chicory or herbal infusion"],
+        it: ["Caffe di lupini", "Matcha leggero con bevanda d'avena", "Infuso di cicoria o tisana"],
+      },
+      experiment: {
+        de: "7-Tage-Beobachtung: Kaffee nach dem Frühstück testen oder vorübergehend durch Lupinenkaffee ersetzen.",
+        en: "7-day observation: Try coffee after breakfast or swap temporarily for lupin coffee.",
+        it: "Osservazione 7 giorni: prova il caffe dopo colazione o sostituiscilo con caffe di lupini.",
+      },
+    },
+    gluten: {
+      keywords: ["glutenhaltig", "gluten", "weizen", "brot", "wheat", "pasta"],
+      alternatives: {
+        de: ["Haferflocken (glutenfrei)", "Buchweizen- oder Quinoa-Porridge", "Reis- oder Hirsegerichte"],
+        en: ["Gluten-free rolled oats", "Buckwheat or quinoa porridge", "Warm rice or millet bowls"],
+        it: ["Fiocchi d'avena senza glutine", "Porridge di grano saraceno o quinoa", "Piatti caldi di riso o miglio"],
+      },
+      experiment: {
+        de: "14-Tage-Selbst-Experiment: Weizen- und Gluten-Pausen im Tagebuch mit deinem Bauchgefühl vergleichen.",
+        en: "14-day self-experiment: Compare wheat-free days with your digestive notes.",
+        it: "Esperimento 14 giorni: confronta i giorni senza grano con i tuoi appunti digestivi.",
+      },
+    },
+    zucker: {
+      keywords: ["zuckerreich", "zucker", "süß", "fertigsnacks", "sugar"],
+      alternatives: {
+        de: ["Warme Beeren mit Nussmus", "Datteln mit Mandelmus", "Ungesüßter Kräutertee mit Zimt"],
+        en: ["Warm berries with nut butter", "Dates with almond butter", "Cinnamon herbal tea"],
+        it: ["Frutti di bosco caldi con crema di mandorle", "Datteri con crema di noci", "Tisana alla cannella"],
+      },
+      experiment: {
+        de: "7-Tage-Beobachtung: Nachmittags-Snacks auf komplexe Kohlenhydrate und Protein umstellen.",
+        en: "7-day observation: Pair afternoon snacks with protein and slow-release carbs.",
+        it: "Osservazione 7 giorni: abbina gli spuntini pomeridiani a proteine e fibre.",
+      },
+    },
+    milch: {
+      keywords: ["milch", "laktose", "sahne", "käse", "dairy"],
+      alternatives: {
+        de: ["Ungerösteter Haferdrink", "Kokos- oder Mandeljoghurt", "Gekochte, milde Suppen ohne Sahne"],
+        en: ["Plain oat drink", "Coconut or almond yogurt", "Mild broth-based warm soups"],
+        it: ["Bevanda d'avena semplice", "Yogurt di cocco o mandorla", "Zuppe calde leggere con brodo"],
+      },
+      experiment: {
+        de: "7-Tage-Beobachtung: Pflanzliche Alternativen im Morgengetränk testen und Verdauung notieren.",
+        en: "7-day observation: Try plant-based milk alternatives and log digestive comfort.",
+        it: "Osservazione 7 giorni: prova alternative vegetali e annota la digestione.",
+      },
+    },
+    hiit: {
+      keywords: ["hiit", "intensiv", "sprint"],
+      alternatives: {
+        de: ["Langsames Lagree / Controlled Low-Impact", "Sanftes Yin-Yoga", "Spaziergang mit Zwerchfell-Atmung"],
+        en: ["Slow-burn Lagree / low-impact core", "Restorative yoga", "Gentle walk with diaphragmatic breathing"],
+        it: ["Lagree lento / low-impact controllato", "Yoga ristorativo", "Passeggiata con respirazione diaframmatica"],
+      },
+      experiment: {
+        de: "Zyklus-Check: Intensives Training eher in Follikel-/Ovulationsphase legen und in der Lutealphase auf Low-Impact wechseln.",
+        en: "Cycle check: Schedule higher effort in follicular days and switch to low-impact in the luteal phase.",
+        it: "Verifica ciclo: sposta gli sforzi intensi nella fase follicolare e scegli low-impact in fase luteale.",
+      },
+    },
+  };
+
+  function suggestNeutralAlternatives(correlations, ampelItems, lang = "de") {
+    const normLang = ["en", "de", "it"].includes(lang) ? lang : "de";
+    const suggestions = [];
+    const seenGroups = new Set();
+
+    function matchGroup(text) {
+      const low = String(text || "").toLowerCase();
+      return (
+        Object.keys(ALTERNATIVE_CATALOG).find((key) =>
+          ALTERNATIVE_CATALOG[key].keywords.some((kw) => low.includes(kw))
+        ) || null
+      );
+    }
+
+    (Array.isArray(correlations) ? correlations : []).forEach((corr) => {
+      const tag = String(corr.tag || "").trim();
+      if (!tag) return;
+      const pDelta = safeNum(corr.pain_delta);
+      const iDelta = safeNum(corr.inflammation_delta);
+      const gutRate = safeNum(corr.gut_unruhig_rate);
+      if (pDelta < 1.0 && iDelta < 1.0 && gutRate < 0.5) return;
+
+      const groupKey = matchGroup(tag);
+      if (!groupKey || seenGroups.has(groupKey)) return;
+      seenGroups.add(groupKey);
+      const meta = ALTERNATIVE_CATALOG[groupKey];
+      const nVal = Number(corr.n || 0);
+      const offsetLabel = corr.offset_label || "t+24h";
+
+      let obs = "";
+      if (normLang === "en") {
+        obs = `Observation: After '${tag}' (${offsetLabel}), pain averaged ${formatSigned(pDelta, 1)} and inflammation ${formatSigned(iDelta, 1)} vs. baseline (n=${nVal}).`;
+      } else if (normLang === "it") {
+        obs = `Osservazione: Dopo '${tag}' (${offsetLabel}), dolore ${formatSigned(pDelta, 1)} e infiammazione ${formatSigned(iDelta, 1)} rispetto alla base (n=${nVal}).`;
+      } else {
+        obs = `Beobachtung: Nach '${tag}' (${offsetLabel}) lagen Schmerz ${formatSigned(pDelta, 1)} und Entzündung ${formatSigned(iDelta, 1)} gegenüber deiner Baseline (n=${nVal} Einträge).`;
+      }
+
+      suggestions.push({
+        trigger: tag,
+        group: groupKey,
+        observation: obs,
+        alternatives: meta.alternatives[normLang].slice(),
+        experiment_idea: meta.experiment[normLang],
+      });
+    });
+
+    (Array.isArray(ampelItems) ? ampelItems : []).forEach((item) => {
+      if (String(item.status || "").toLowerCase() !== "red") return;
+      const name = String(item.name || "").trim();
+      if (!name) return;
+      const groupKey = matchGroup(name);
+      if (!groupKey || seenGroups.has(groupKey)) return;
+      seenGroups.add(groupKey);
+      const meta = ALTERNATIVE_CATALOG[groupKey];
+      let obs = "";
+      if (normLang === "en") obs = `Marked on your red traffic light list: '${name}'.`;
+      else if (normLang === "it") obs = `Segnalato nella tua lista rossa personale: '${name}'.`;
+      else obs = `Auf deiner roten Ampel-Liste notiert: '${name}'.`;
+
+      suggestions.push({
+        trigger: name,
+        group: groupKey,
+        observation: obs,
+        alternatives: meta.alternatives[normLang].slice(),
+        experiment_idea: meta.experiment[normLang],
+      });
+    });
+
+    return suggestions;
+  }
+
+  function selectContextualKnowledgeCards(
+    cards,
+    dailyLogs,
+    labEntries,
+    cycleStats,
+    correlations = null,
+    limit = 3
+  ) {
+    const activeCards = (Array.isArray(cards) ? cards : []).filter(
+      (c) => c && typeof c === "object" && !c.is_archived
+    );
+    if (!activeCards.length) return [];
+
+    const currentPhase = String((cycleStats && cycleStats.current_phase) || "").trim().toLowerCase();
+    const sortedLogs = (Array.isArray(dailyLogs) ? dailyLogs : [])
+      .filter((x) => parseIsoDateUTC(x && x.date) !== null)
+      .slice()
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    const recent7 = sortedLogs.slice(-7);
+    const recent3 = sortedLogs.slice(-3);
+
+    const recentTags = new Set();
+    recent7.forEach((log) => {
+      extractTags(log).forEach((t) => recentTags.add(t));
+      if (String(log.digestion_score || "").trim().toLowerCase() === "unruhig") {
+        recentTags.add("unruhig");
+      }
+    });
+    (Array.isArray(correlations) ? correlations : []).slice(0, 5).forEach((corr) => {
+      if (safeNum(corr.pain_delta) >= 1.0 || safeNum(corr.inflammation_delta) >= 1.0) {
+        recentTags.add(String(corr.tag || "").toLowerCase());
+      }
+    });
+
+    const recentMetrics = {};
+    if (recent3.length) {
+      ["pain_score", "inflammation_score", "energy_score", "sleep_score", "mood_score", "digestion_intensity"].forEach(
+        (key) => {
+          const vals = recent3
+            .map((x) => x[key])
+            .filter((v) => v !== null && v !== undefined && typeof v !== "boolean" && Number.isFinite(Number(v)))
+            .map(Number);
+          if (vals.length) recentMetrics[key] = mean(vals);
+        }
+      );
+    }
+
+    const latestLabs = {};
+    (Array.isArray(labEntries) ? labEntries : [])
+      .filter((l) => l && typeof l === "object" && l.parameter)
+      .slice()
+      .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")))
+      .forEach((lab) => {
+        const param = String(lab.parameter || "").trim().toLowerCase();
+        const num = Number(lab.value);
+        if (Number.isFinite(num)) latestLabs[param] = num;
+      });
+
+    const scored = activeCards.map((card) => {
+      const triggers = (card.context_triggers && typeof card.context_triggers === "object") ? card.context_triggers : {};
+      let score = 0;
+      const reasons = [];
+
+      const trigPhases = (triggers.cycle_phases || []).map((p) => String(p).trim().toLowerCase());
+      if (currentPhase && trigPhases.includes(currentPhase)) {
+        score += 3;
+        reasons.push(PHASE_LABELS_DE[currentPhase] || currentPhase);
+      }
+
+      (triggers.lab_conditions || []).forEach((cond) => {
+        if (!cond || typeof cond !== "object") return;
+        const param = String(cond.parameter || "").trim().toLowerCase();
+        const op = String(cond.op || "").trim().toLowerCase();
+        const threshold = safeNum(cond.value, 0);
+        if (Object.prototype.hasOwnProperty.call(latestLabs, param)) {
+          const val = latestLabs[param];
+          const matched =
+            (op === "lt" && val < threshold) ||
+            (op === "lte" && val <= threshold) ||
+            (op === "gt" && val > threshold) ||
+            (op === "gte" && val >= threshold);
+          if (matched) {
+            score += 3;
+            reasons.push(`Lab: ${cond.parameter} (${val})`);
+          }
+        }
+      });
+
+      const trigTags = (triggers.tags || []).map((t) => String(t).trim().toLowerCase());
+      const matchedTags = trigTags.filter((t) => recentTags.has(t));
+      if (matchedTags.length) {
+        score += Math.min(4, 2 * matchedTags.length);
+        reasons.push(`Log: ${matchedTags.slice(0, 2).join(", ")}`);
+      }
+
+      (triggers.metric_conditions || []).forEach((cond) => {
+        if (!cond || typeof cond !== "object") return;
+        const metric = String(cond.metric || "").trim();
+        const op = String(cond.op || "").trim().toLowerCase();
+        const threshold = safeNum(cond.value, 0);
+        if (Object.prototype.hasOwnProperty.call(recentMetrics, metric)) {
+          const val = recentMetrics[metric];
+          const matched =
+            (op === "lt" && val < threshold) ||
+            (op === "lte" && val <= threshold) ||
+            (op === "gt" && val > threshold) ||
+            (op === "gte" && val >= threshold);
+          if (matched) {
+            score += 2;
+            reasons.push(`Trend: ${metric.replace("_score", "")}`);
+          }
+        }
+      });
+
+      return Object.assign({}, card, {
+        relevance_score: score,
+        match_reasons: reasons,
+      });
+    });
+
+    scored.sort((a, b) => {
+      if (b.relevance_score !== a.relevance_score) return b.relevance_score - a.relevance_score;
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    });
+    return scored.slice(0, Math.max(1, Number(limit) || 3));
+  }
+
+  function extractRedAmpelKeywords(ampelItems) {
+    const redEntries = [];
+    (Array.isArray(ampelItems) ? ampelItems : []).forEach((item) => {
+      if (!item || String(item.status || "").toLowerCase() !== "red") return;
+      const name = String(item.name || "").trim();
+      if (!name) return;
+      const lowName = name.toLowerCase();
+      const tokens = lowName
+        .replace(/-/g, " ")
+        .split(/\s+/)
+        .map((t) => t.replace(/[.,;:()]/g, ""))
+        .filter((t) => t.length >= 4);
+      const extra = [];
+      if (lowName.includes("gluten") || lowName.includes("brot") || lowName.includes("weizen")) {
+        extra.push("gluten", "glutenhaltig", "weizen", "dinkel");
+      }
+      if (lowName.includes("kaffee")) {
+        extra.push("kaffee", "coffee", "koffein");
+      }
+      if (lowName.includes("fertig") || lowName.includes("zucker")) {
+        extra.push("zucker", "fertig", "zuckerreich");
+      }
+      redEntries.push({
+        name,
+        keywords: Array.from(new Set([lowName, ...tokens, ...extra])),
+      });
+    });
+    return redEntries;
+  }
+
+  function filterAndAnnotateRecipes(
+    recipes,
+    ampelItems,
+    currentPhase = null,
+    hideRedConflicts = false
+  ) {
+    const redEntries = extractRedAmpelKeywords(ampelItems);
+    const normPhase = String(currentPhase || "").trim().toLowerCase();
+    const annotated = [];
+
+    (Array.isArray(recipes) ? recipes : []).forEach((recipe) => {
+      if (!recipe || typeof recipe !== "object") return;
+      const haystack = [
+        String(recipe.title || "").toLowerCase(),
+        String(recipe.notes || "").toLowerCase(),
+        (recipe.ingredients || []).map((x) => String(x).toLowerCase()).join(" "),
+        (recipe.trigger_tags || []).map((x) => String(x).toLowerCase()).join(" "),
+      ].join(" ");
+
+      const conflicts = [];
+      redEntries.forEach((red) => {
+        if (red.keywords.some((kw) => haystack.includes(kw))) {
+          conflicts.push(red.name);
+        }
+      });
+
+      const ampelStatus = conflicts.length ? "red_conflict" : "compatible";
+      if (hideRedConflicts && ampelStatus === "red_conflict") return;
+
+      const phases = (recipe.cycle_phases || []).map((p) => String(p).trim().toLowerCase());
+      const phaseMatch = !normPhase || phases.includes("all") || phases.includes(normPhase);
+
+      annotated.push(
+        Object.assign({}, recipe, {
+          ampel_status: ampelStatus,
+          conflicting_ampel_items: conflicts,
+          phase_match: phaseMatch,
+        })
+      );
+    });
+
+    annotated.sort((a, b) => {
+      const ca = a.ampel_status === "compatible" ? 0 : 1;
+      const cb = b.ampel_status === "compatible" ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      const pa = a.phase_match ? 0 : 1;
+      const pb = b.phase_match ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      const protA = safeNum(a.protein_g, 0);
+      const protB = safeNum(b.protein_g, 0);
+      if (protB !== protA) return protB - protA;
+      return String(a.title || "").localeCompare(String(b.title || ""));
+    });
+
+    return annotated;
+  }
+
+  function recommendPhaseTraining(sessions, cycleStats, latestLog = null, pacingSummary = null) {
+    const currentPhase = String((cycleStats && cycleStats.current_phase) || "follicular").trim().toLowerCase();
+    const pain = safeNum(latestLog && latestLog.pain_score, 0);
+    const infl = safeNum(latestLog && latestLog.inflammation_score, 0);
+    const energy = latestLog ? safeNum(latestLog.energy_score, 6) : 6;
+
+    const safetyDowngrade = pain >= 7 || infl >= 7 || energy <= 4;
+    const targetPhase = safetyDowngrade ? "flare_restorative" : currentPhase;
+
+    const allSessions = (Array.isArray(sessions) ? sessions : [])
+      .filter((s) => s && typeof s === "object")
+      .map((s) => Object.assign({}, s));
+
+    let primary = allSessions.filter((s) => String(s.phase || "").trim().toLowerCase() === targetPhase);
+    if (!primary.length && safetyDowngrade) {
+      primary = allSessions.filter((s) => String(s.intensity || "").trim().toLowerCase() === "restorative");
+    }
+    if (!primary.length) {
+      primary = allSessions.slice(0, 2);
+    }
+
+    let reason = "";
+    if (safetyDowngrade) {
+      reason =
+        "Sanfter Pacing-Modus aktiv: Auf Basis deiner aktuellen Schmerz-, Entzündungs- oder Energiewerte stehen heute ruhige, entlastende Restorative-Einheiten im Vordergrund.";
+    } else if (pacingSummary && pacingSummary.has_pattern && safeNum(pacingSummary.pain_delta) >= 1.5) {
+      reason =
+        `Angepasst an ${PHASE_LABELS_DE[currentPhase] || currentPhase}: Dein Pacing-Spiegel zeigt sensiblere Folgetage nach hoher Belastung. Fokus auf kontrolliertes Low-Impact.`;
+    } else {
+      reason =
+        `Passend zur aktuellen Phase (${PHASE_LABELS_DE[currentPhase] || currentPhase}): Gelenkschonende Low-Impact- und Lagree-inspirierte Bewegung im eigenen Tempo.`;
+    }
+
+    return {
+      current_phase: currentPhase,
+      target_phase: targetPhase,
+      safety_downgrade: safetyDowngrade,
+      reason,
+      recommended_sessions: primary,
+      all_sessions: allSessions,
+    };
+  }
+
   function generateClientDemoData(referenceDateStr = null) {
     const refDt = parseIsoDateUTC(referenceDateStr) || new Date();
     const todayUtc = new Date(Date.UTC(refDt.getUTCFullYear(), refDt.getUTCMonth(), refDt.getUTCDate()));
     const startDt = new Date(todayUtc.getTime() - 89 * 86400000);
 
-    // Deterministischer LCG Zufallsgenerator (Seed 42)
+    // Deterministischer LCG Zufallsgenerator (Seed 42 fuer Basiswerte, Seed 43 fuer Zusatzfelder)
     let seed = 42;
     function nextRand() {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
       return seed / 4294967296;
     }
+    let seedExtra = 43;
+    function nextRandExtra() {
+      seedExtra = (seedExtra * 1664525 + 1013904223) % 4294967296;
+      return seedExtra / 4294967296;
+    }
     function randUniform(min, max) {
       return min + nextRand() * (max - min);
+    }
+    function randUniformExtra(min, max) {
+      return min + nextRandExtra() * (max - min);
     }
     function clampInt(val, low = 0, high = 10) {
       return Math.max(low, Math.min(high, Math.round(val)));
@@ -693,6 +1145,35 @@
       const inflScore = clampInt(baseInfl, 0, 10);
       const energyScore = clampInt(baseEnergy, 1, 10);
 
+      const moodScore = clampInt(
+        energyScore * 0.75 + (10 - painScore) * 0.25 + randUniformExtra(-0.8, 0.8),
+        1,
+        10
+      );
+      const sleepScore = clampInt(7.2 - painScore * 0.22 + randUniformExtra(-0.9, 0.9), 1, 10);
+      const sleepHours = Math.round(
+        Math.max(4.5, Math.min(9.5, 5.2 + sleepScore * 0.35 + randUniformExtra(-0.3, 0.3))) * 10
+      ) / 10;
+
+      const moodTags = [];
+      if (moodScore >= 7) moodTags.push("ausgeglichen");
+      else if (moodScore >= 5) moodTags.push("ruhig");
+      else moodTags.push("angespannt");
+      if (cyclePhase === "menstruation" && moodScore <= 5) moodTags.push("ruhesuchend");
+
+      const foodItems = ["warmes frühstück"];
+      let foodReaction = "";
+      if (idx % 12 === 5) {
+        foodItems.push("kaffee");
+        nutritionTags.push("kaffee");
+        digestionScore = "unruhig";
+        if (!digestionTags.includes("blähbauch")) digestionTags.push("blähbauch");
+        foodReaction = "Nach Kaffee am Morgen leichtes Völlegefühl und Blähungen bemerkt.";
+      }
+
+      let digestionIntensity = bloatingLevel;
+      if (digestionScore === "unruhig" && digestionIntensity < 6) digestionIntensity = 6;
+
       dailyLogs.push({
         id: `log_${dateIso}`,
         date: dateIso,
@@ -701,6 +1182,13 @@
         pain_score: painScore,
         inflammation_score: inflScore,
         energy_score: energyScore,
+        mood_score: moodScore,
+        mood_tags: moodTags,
+        sleep_score: sleepScore,
+        sleep_hours: sleepHours,
+        digestion_intensity: digestionIntensity,
+        food_items: foodItems,
+        food_reaction: foodReaction,
         nutrition_tags: Array.from(new Set(nutritionTags)),
         nutrition_note: nutritionNote,
         activity_type: activityType,
@@ -798,6 +1286,7 @@
         pin_enabled: false,
         cycle_average_length: 28,
         theme_mode: "light",
+        language: "en",
         custom_fields: [
           {
             id: "cf_bloating_level",
@@ -1042,22 +1531,515 @@
           id: "rec_1",
           title: "Warmes Hafer-Kurkuma-Porridge",
           prep_minutes: 5,
+          protein_g: 18,
           cycle_phase_hint: "Menstruation & Schubtage",
-          notes: "Zarte Haferflocken mit warmem Wasser oder Haferdrink, Prise Kurkuma und Zimt.",
+          cycle_phases: ["menstruation", "luteal"],
+          ingredients: ["glutenfreie Haferflocken", "Haferdrink", "Hanfsamen", "Kurkuma", "Zimt"],
+          trigger_tags: ["hafer", "kurkuma"],
+          gut_friendly: true,
+          notes: "Zarte Haferflocken mit warmem Haferdrink, 2 EL Hanfsamen, Prise Kurkuma und Zimt.",
+          i18n: {
+            en: {
+              title: "Warm Oat Turmeric Porridge",
+              cycle_phase_hint: "Menstruation & flare days",
+              notes: "Rolled gluten-free oats simmered with oat drink, 2 tbsp hemp seeds, turmeric and cinnamon.",
+            },
+            it: {
+              title: "Porridge caldo d'avena e curcuma",
+              cycle_phase_hint: "Mestruazioni e giorni sensibili",
+              notes: "Fiocchi d'avena senza glutine con bevanda d'avena, semi di canapa, curcuma e cannella.",
+            },
+          },
         },
         {
           id: "rec_2",
-          title: "Milde Fenchel-Gemüsesuppe",
-          prep_minutes: 8,
+          title: "Milde Fenchel-Gemüsesuppe mit roten Linsen",
+          prep_minutes: 10,
+          protein_g: 19,
           cycle_phase_hint: "Lutealphase",
-          notes: "Pürierte Fenchel-Karotten-Suppe mit etwas Olivenöl, leicht verdaulich.",
+          cycle_phases: ["luteal", "menstruation"],
+          ingredients: ["Fenchel", "Karotten", "rote Linsen", "Olivenöl"],
+          trigger_tags: ["fenchel", "linsen"],
+          gut_friendly: true,
+          notes: "Pürierte Fenchel-Karotten-Suppe mit feinen roten Linsen und Olivenöl, leicht verdaulich.",
+          i18n: {
+            en: {
+              title: "Mild Fennel & Red Lentil Soup",
+              cycle_phase_hint: "Luteal phase",
+              notes: "Blended fennel and carrot soup with soft red lentils and olive oil, gentle on digestion.",
+            },
+            it: {
+              title: "Vellutata delicata di finocchi e lenticchie rosse",
+              cycle_phase_hint: "Fase luteale",
+              notes: "Crema di finocchi e carote con lenticchie rosse e olio d'oliva, leggera per l'intestino.",
+            },
+          },
         },
         {
           id: "rec_3",
-          title: "Basmatireis mit gedünsteter Zucchini",
+          title: "Basmatireis mit gedünsteter Zucchini & Tofu",
           prep_minutes: 10,
+          protein_g: 24,
           cycle_phase_hint: "Alle Phasen",
-          notes: "Wenig gewürzt, warm serviert für entscheidungsfreie Tage.",
+          cycle_phases: ["all"],
+          ingredients: ["Basmatireis", "Zucchini", "Naturtofu", "Sesamöl"],
+          trigger_tags: ["reis", "tofu"],
+          gut_friendly: true,
+          notes: "Wenig gewürzt, warm serviert für entscheidungsfreie Tage mit solider Proteinbasis.",
+          i18n: {
+            en: {
+              title: "Basmati Rice with Steamed Zucchini & Tofu",
+              cycle_phase_hint: "All phases",
+              notes: "Lightly seasoned, served warm for low-decision days with a gentle protein base.",
+            },
+            it: {
+              title: "Riso basmati con zucchine al vapore e tofu",
+              cycle_phase_hint: "Tutte le fasi",
+              notes: "Poco condito, servito caldo per giorni semplici con un buon apporto proteico.",
+            },
+          },
+        },
+        {
+          id: "rec_4",
+          title: "Quinoa-Bowl mit Ofenlachs oder Tempeh",
+          prep_minutes: 15,
+          protein_g: 32,
+          cycle_phase_hint: "Follikelphase & Ovulation",
+          cycle_phases: ["follicular", "ovulation"],
+          ingredients: ["Quinoa", "Lachs oder Tempeh", "gedünsteter Brokkoli", "Tahini"],
+          trigger_tags: ["quinoa", "omega3"],
+          gut_friendly: true,
+          notes: "Proteinreiche Erholungs-Bowl für Kraftaufbau nach Low-Impact-Training.",
+          i18n: {
+            en: {
+              title: "Quinoa Bowl with Baked Salmon or Tempeh",
+              cycle_phase_hint: "Follicular & Ovulation",
+              notes: "High-protein recovery bowl supporting muscle maintenance after low-impact sessions.",
+            },
+            it: {
+              title: "Bowl di quinoa con salmone al forno o tempeh",
+              cycle_phase_hint: "Fase follicolare e ovulazione",
+              notes: "Bowl ricca di proteine per il recupero muscolare dopo allenamento low-impact.",
+            },
+          },
+        },
+        {
+          id: "rec_5",
+          title: "Buchweizen-Beeren-Protein-Bowl",
+          prep_minutes: 7,
+          protein_g: 26,
+          cycle_phase_hint: "Follikelphase",
+          cycle_phases: ["follicular", "ovulation"],
+          ingredients: ["Buchweizenflocken", "Kürbiskernprotein", "Heidelbeeren", "Mandelmus"],
+          trigger_tags: ["buchweizen", "beeren"],
+          gut_friendly: true,
+          notes: "Sattmachendes Frühstück mit pflanzlichem Protein, ohne Weizen.",
+          i18n: {
+            en: {
+              title: "Buckwheat Berry Protein Bowl",
+              cycle_phase_hint: "Follicular phase",
+              notes: "Satiating morning bowl with pumpkin seed protein, blueberries and almond butter.",
+            },
+            it: {
+              title: "Bowl proteica di grano saraceno e mirtilli",
+              cycle_phase_hint: "Fase follicolare",
+              notes: "Colazione saziante con proteine di semi di zucca, mirtilli e crema di mandorle.",
+            },
+          },
+        },
+        {
+          id: "rec_6",
+          title: "Vollkorn-Weizenpasta mit Erbsen & Ricotta",
+          prep_minutes: 12,
+          protein_g: 27,
+          cycle_phase_hint: "Follikelphase",
+          cycle_phases: ["follicular"],
+          ingredients: ["Vollkorn-Weizenpasta", "Erbsen", "Ricotta", "Zitrone"],
+          trigger_tags: ["gluten", "weizen"],
+          gut_friendly: false,
+          notes: "Schnelles Protein-Gericht; prüft automatisch deine persönliche Ampel auf Gluten/Weizen.",
+          i18n: {
+            en: {
+              title: "Whole Wheat Pasta with Peas & Ricotta",
+              cycle_phase_hint: "Follicular phase",
+              notes: "Quick high-protein dish; automatically checked against your red traffic light list.",
+            },
+            it: {
+              title: "Pasta integrale di grano con piselli e ricotta",
+              cycle_phase_hint: "Fase follicolare",
+              notes: "Piatto proteico veloce; confrontato automaticamente con la tua lista rossa.",
+            },
+          },
+        },
+      ],
+      knowledge_cards: [
+        {
+          id: "kc_ferritin_inflammation",
+          category: "labs",
+          title: "Ferritin bei Entzündungen gemeinsam mit CRP betrachten",
+          summary: "Ferritin zeigt die Eisenspeicher an, verhält sich aber gleichzeitig als Akute-Phase-Protein. Bei Entzündungen im Körper können Ferritin-Werte höher erscheinen, als es die tatsächlichen Eisenspeicher sind. Ein scheinbar normaler Wert kann dann einen niedrigen Eisenstatus überdecken.",
+          doctor_question_prompt: "Kann man meinen Ferritinwert zusammen mit einem Entzündungswert (z. B. CRP) ansehen?",
+          source_label: "WHO Guideline: Use of ferritin concentrations to assess iron status (2020, ISBN 978-92-4-000012-4)",
+          source_url: "https://www.who.int/publications/i/item/9789240000124",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["menstruation"],
+            tags: ["müde", "erschöpfung"],
+            lab_conditions: [
+              { parameter: "Ferritin", op: "lt", value: 70 },
+              { parameter: "CRP", op: "gt", value: 3 },
+            ],
+            metric_conditions: [{ metric: "energy_score", op: "lte", value: 5 }],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Reading ferritin alongside inflammation markers like CRP",
+              summary: "Ferritin reflects iron stores, yet it also rises as an acute-phase protein during inflammation. Because of this overlap, a ferritin value within the standard range can sometimes mask low iron stores when inflammation is active.",
+              doctor_question_prompt: "Can we interpret my ferritin level together with an inflammation marker such as CRP?",
+            },
+            it: {
+              title: "Leggere la ferritina insieme a un valore infiammatorio (CRP)",
+              summary: "La ferritina indica le riserve di ferro, ma aumenta anche come proteina di fase acuta durante un'infiammazione. Un valore nella norma puo quindi talvolta mascherare una carenza di ferro.",
+              doctor_question_prompt: "Possiamo valutare il mio valore di ferritina insieme a un marcatore di infiammazione come la PCR?",
+            },
+          },
+        },
+        {
+          id: "kc_gut_fodmap_endo_belly",
+          category: "gut",
+          title: "Warum Bauchbeschwerden und Blähungen zyklisch schwanken können",
+          summary: "Darm und kleines Becken teilen sich übergeordnete Nervenbahnen. Bei anhaltender Reizung kann sich eine erhöhte viszerale Sensibilität zeigen, sodass normale Gasbildung stärker wahrgenommen wird. Studien beschreiben positive Alltagserfahrungen bei vorübergehender FODMAP-Beobachtung.",
+          doctor_question_prompt: "Könnte ein zeitlich begrenztes Ernährungsprotokoll (z. B. angepasste FODMAP-Beobachtung) für meine Verdauung sinnvoll sein?",
+          source_label: "Moore JS et al., Aust N Z J Obstet Gynaecol 2017 (PubMed PMID: 28303579)",
+          source_url: "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["luteal", "menstruation"],
+            tags: ["blähbauch", "unruhig", "glutenhaltig", "kaffee"],
+            lab_conditions: [],
+            metric_conditions: [{ metric: "digestion_intensity", op: "gte", value: 5 }],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Why bloating and gut sensitivity can shift across your cycle",
+              summary: "The gut and pelvic organs share overlapping nerve pathways. When local sensitivity is heightened, everyday gas or motility changes may feel much stronger. Clinical research reports improved bowel comfort for many participants trialing a structured low-FODMAP approach.",
+              doctor_question_prompt: "Would a structured, time-limited low-FODMAP observation or gut-focused nutrition consult make sense for my symptoms?",
+            },
+            it: {
+              title: "Perche gonfiore e sensibilita intestinale possono variare nel ciclo",
+              summary: "Intestino e pelvi condividono vie nervose comuni. Studi clinici riportano un miglioramento del comfort digestivo con un'osservazione strutturata low-FODMAP.",
+              doctor_question_prompt: "Potrebbe essere utile un diario alimentare mirato o un breve percorso low-FODMAP seguito da uno specialista?",
+            },
+          },
+        },
+        {
+          id: "kc_coffee_gut_motility",
+          category: "nutrition",
+          title: "Kaffee und Darmbewegung: Warum die Reaktion sehr individuell ist",
+          summary: "Kaffee (auch entkoffeiniert) regt bei vielen Menschen die Darmmotorik innerhalb kurzer Zeit an. Gleichzeitig beeinflussen Zusätze wie Kuhmilch oder Timing (nüchtern vs. nach dem Essen) stark, ob Blähungen entstehen. Ein kurzes 7-Tage-Protokoll macht persönliche Muster sichtbar.",
+          doctor_question_prompt: "Gibt es aus Ihrer Sicht Punkte zu Koffein oder Begleitstoffen, die bei meinen Bauchsymptomen relevant sind?",
+          source_label: "Systematic GI Motility & IBS Dietary Literature (PubMed PMID: 28303579 / GI Reviews)",
+          source_url: "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["luteal"],
+            tags: ["kaffee", "coffee", "blähbauch"],
+            lab_conditions: [],
+            metric_conditions: [],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Coffee and gut motility: why individual tolerance varies",
+              summary: "Both caffeinated and decaf coffee can stimulate colon motility within minutes. Added dairy, sweeteners, or drinking coffee on an empty stomach often matter just as much as the bean itself. A 7-day log helps clarify your personal pattern.",
+              doctor_question_prompt: "Is it worth noting caffeine timing or dairy additives in relation to my digestive flares?",
+            },
+            it: {
+              title: "Caffe e motilita intestinale: perche la tolleranza e personale",
+              summary: "Sia il caffe normale sia il decaffeinato stimolano la motilita intestinale. Anche latte o assunzione a digiuno influiscono molto sul gonfiore.",
+              doctor_question_prompt: "Vale la pena monitorare l'orario del caffe o eventuali aggiunte in relazione ai miei sintomi intestinali?",
+            },
+          },
+        },
+        {
+          id: "kc_cycle_phases_overview",
+          category: "cycle",
+          title: "Mit dem eigenen Zyklus statt gegen ihn planen",
+          summary: "Hormonelle Schwankungen zwischen Follikel-, Ovulations-, Luteal- und Menstruationsphase können Belastbarkeit, Regeneration und Bauchgefühl verändern. Eigene Aufzeichnungen über zwei bis drei Zyklen liefern verlässlichere Anhaltspunkte als pauschale Kalender-Regeln.",
+          doctor_question_prompt: "Welche zyklusabhängigen Muster aus meinem Tagebuch finden Sie für die weitere Begleitung am aussagekräftigsten?",
+          source_label: "ESHRE Guideline: Endometriosis (Becker CM et al., Hum Reprod Open 2022)",
+          source_url: "https://doi.org/10.1093/hropen/hoac009",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["follicular", "ovulation", "luteal", "menstruation"],
+            tags: [],
+            lab_conditions: [],
+            metric_conditions: [],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Working with your cycle rather than against it",
+              summary: "Shifts across follicular, ovulatory, luteal and menstrual days can influence energy, recovery and digestive comfort. Tracking two to three full cycles reveals personal patterns far more accurately than generic calendar assumptions.",
+              doctor_question_prompt: "Which cyclical patterns in my log stand out most for our next steps?",
+            },
+            it: {
+              title: "Pianificare con il proprio ciclo invece che contro di esso",
+              summary: "Le variazioni ormonali tra le fasi del ciclo possono influenzare energia e comfort addominale. Osservare due o tre cicli aiuta a riconoscere i propri schemi.",
+              doctor_question_prompt: "Quali andamenti ciclici del mio diario ritiene piu utili da considerare?",
+            },
+          },
+        },
+        {
+          id: "kc_low_impact_pelvic_floor",
+          category: "movement",
+          title: "Sanftes Low-Impact-Training & Beckenboden-Entspannung",
+          summary: "Aktuelle systematische Reviews zeigen, dass angepasste Low-Impact-Bewegung und gezielte Beckenboden-Physiotherapie alltägliche Grundschmerzen und Muskelanspannung positiv begleiten können. Besonders an sensiblen Tagen stehen Kontrolle und Entspannung vor maximaler Intensität.",
+          doctor_question_prompt: "Wäre eine spezialisierte Beckenboden-Physiotherapie zur Entlastung der Beckenmuskulatur für mich passend?",
+          source_label: "Pelvic Floor & Low-Impact Exercise Trials (PubMed PMID: 41006088, 40705433)",
+          source_url: "https://pubmed.ncbi.nlm.nih.gov/41006088/",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["follicular", "ovulation", "luteal"],
+            tags: ["verspannt", "pilates", "yoga"],
+            lab_conditions: [],
+            metric_conditions: [{ metric: "pain_score", op: "gte", value: 4 }],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Low-impact movement and pelvic floor relaxation",
+              summary: "Recent systematic reviews suggest tailored low-impact training and pelvic floor physiotherapy can support baseline pelvic comfort and reduce muscle guarding. Controlled tempo and breathing matter more than high impact on sensitive days.",
+              doctor_question_prompt: "Would a referral for specialized pelvic floor physiotherapy be helpful alongside my current routine?",
+            },
+            it: {
+              title: "Movimento low-impact e rilassamento del pavimento pelvico",
+              summary: "Recenti revisioni indicano che l'esercizio low-impact e la fisioterapia del pavimento pelvico possono accompagnare positivamente il comfort quotidiano.",
+              doctor_question_prompt: "Una fisioterapia mirata del pavimento pelvico potrebbe essere utile nel mio percorso?",
+            },
+          },
+        },
+        {
+          id: "kc_pain_stage_non_linear",
+          category: "pain",
+          title: "Warum Schmerzstärke nicht direkt mit Bildgebungs-Stadien zusammenhängt",
+          summary: "Die ESHRE-Leitlinie weist ausdrücklich darauf hin, dass die wahrgenommene Schmerzintensität nicht linear mit sichtbaren Befunden in Ultraschall oder OP-Stadien übereinstimmen muss. Auch bei unauffälliger Routine-Bildgebung verdienen deine dokumentierten Beschwerden Aufmerksamkeit.",
+          doctor_question_prompt: "Welche weiteren Abklärungsschritte sind sinnvoll, wenn Beschwerden trotz unauffälliger Standardbildgebung anhalten?",
+          source_label: "ESHRE Guideline: Endometriosis (2022), Diagnostic Framework",
+          source_url: "https://doi.org/10.1093/hropen/hoac009",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["menstruation", "luteal"],
+            tags: ["schmerz", "krämpfe"],
+            lab_conditions: [],
+            metric_conditions: [{ metric: "pain_score", op: "gte", value: 6 }],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Why pain intensity does not always mirror imaging results",
+              summary: "The 2022 ESHRE guideline emphasizes that symptom severity does not correlate linearly with visible lesion stage. Even when routine ultrasound looks unremarkable, your documented pain patterns remain clinically valid.",
+              doctor_question_prompt: "What diagnostic follow-ups make sense if cyclical symptoms persist despite unremarkable routine imaging?",
+            },
+            it: {
+              title: "Perche l'intensita del dolore non riflette sempre gli esami standard",
+              summary: "Le linee guida ESHRE sottolineano che la gravita dei sintomi non corrisponde sempre allo stadio visibile. Anche con ecografia nella norma, i sintomi documentati restano rilevanti.",
+              doctor_question_prompt: "Quali approfondimenti sono consigliabili se i sintomi ciclici persistono nonostante esami standard nella norma?",
+            },
+          },
+        },
+        {
+          id: "kc_sleep_mind_pain_loop",
+          category: "mind",
+          title: "Schlaf, Nervensystem und Schmerzverarbeitung im Zusammenspiel",
+          summary: "Studien beobachten eine enge Wechselwirkung zwischen unruhigem Schlaf, psychischer Anspannung und herabgesetzter Schmerzschwelle am Folgetag. Kleine abendliche Entlastungsroutinen und das gemeinsame Erfassen von Schlaf und Stimmung machen diesen Kreislauf erkennbar.",
+          doctor_question_prompt: "Gibt es unterstützende Angebote für Schlafqualität und Schmerzverarbeitung im Rahmen einer multimodalen Begleitung?",
+          source_label: "de Souza et al. 2023 (PMID: 37209169) & Allaire et al. 2020 (PMID: 32176592)",
+          source_url: "https://pubmed.ncbi.nlm.nih.gov/37209169/",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["luteal"],
+            tags: ["stress", "angespannt"],
+            lab_conditions: [],
+            metric_conditions: [
+              { metric: "sleep_score", op: "lte", value: 5 },
+              { metric: "mood_score", op: "lte", value: 5 },
+            ],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "How sleep quality and nervous system tension interact with pain",
+              summary: "Clinical studies describe a bidirectional loop between poor sleep, emotional strain and heightened pain sensitivity the next day. Tracking sleep and mood alongside pain helps spot when recovery needs priority.",
+              doctor_question_prompt: "Are there supportive multimodal options for sleep and nervous-system recovery you recommend?",
+            },
+            it: {
+              title: "Sonno, sistema nervoso e percezione del dolore",
+              summary: "Diversi studi evidenziano un legame bidirezionale tra sonno disturbato, tensione emotiva e sensibilita al dolore il giorno seguente.",
+              doctor_question_prompt: "Esistono percorsi di supporto per migliorare la qualita del sonno e la gestione del dolore?",
+            },
+          },
+        },
+        {
+          id: "kc_doctor_prep_structured",
+          category: "doctor_visit",
+          title: "Strukturiert ins Arztgespräch: 3 Kernbeobachtungen statt Zettelchaos",
+          summary: "Die diagnostische Verzögerung bei Endometriose beträgt laut Leitlinien oft mehrere Jahre. Eine sachliche 1-bis-2-Seiten-Übersicht mit Zyklustagen, wiederkehrenden Darm- oder Schmerzmustern und bis zu drei klaren Fragen spart Zeit in der Sprechstunde.",
+          doctor_question_prompt: "Können wir diese drei Hauptpunkte aus meinem Verlaufsbericht heute gemeinsam priorisieren?",
+          source_label: "ESHRE Guideline: Endometriosis (2022), Diagnostic Delay & History Taking",
+          source_url: "https://doi.org/10.1093/hropen/hoac009",
+          version: "1.0",
+          last_reviewed_at: "2026-11-29",
+          context_triggers: {
+            cycle_phases: ["menstruation", "follicular", "ovulation", "luteal"],
+            tags: [],
+            lab_conditions: [],
+            metric_conditions: [],
+          },
+          is_archived: false,
+          i18n: {
+            en: {
+              title: "Preparing for appointments with three clear observations",
+              summary: "Guidelines note that diagnostic delays often span years. Bringing a calm 1 to 2 page summary of cyclical symptoms, gut patterns, lab values and three focused questions helps make short appointments far more productive.",
+              doctor_question_prompt: "Could we review and prioritize these top three observations from my summary today?",
+            },
+            it: {
+              title: "Prepararsi alla visita con tre osservazioni chiare",
+              summary: "Portare un riepilogo sintetico di 1 o 2 pagine con andamento del ciclo, sintomi digestivi e tre domande mirate rende il colloquio medico piu efficace.",
+              doctor_question_prompt: "Possiamo dare priorita a questi tre punti principali dal mio diario di monitoraggio?",
+            },
+          },
+        },
+      ],
+      training_sessions: [
+        {
+          id: "tr_menstruation_restore",
+          title: "Sanftes Beckenboden-Release & Atemfluss",
+          phase: "menstruation",
+          style: "restorative_mobility",
+          intensity: "restorative",
+          duration_min: 15,
+          focus_area: "Beckenboden & unterer Rücken",
+          description: "Langsame Zwerchfell-Atmung, sanfte Hüftöffnung und Entlastungshaltungen im Liegen.",
+          max_pain_threshold: 8,
+          min_energy_threshold: 2,
+          i18n: {
+            en: {
+              title: "Gentle Pelvic Floor Release & Breath Flow",
+              focus_area: "Pelvic floor & lower back",
+              description: "Slow diaphragmatic breathing, supported hip opening and floor-based release poses.",
+            },
+            it: {
+              title: "Rilascio dolce del pavimento pelvico e respiro",
+              focus_area: "Pavimento pelvico e zona lombare",
+              description: "Respirazione diaframmatica lenta e posizioni di scarico a terra.",
+            },
+          },
+        },
+        {
+          id: "tr_follicular_lagree_core",
+          title: "Slow-Burn Lagree Core & Glutes (Low-Impact)",
+          phase: "follicular",
+          style: "lagree_low_impact",
+          intensity: "moderat",
+          duration_min: 30,
+          focus_area: "Tiefer Rumpf & Gesäßmuskulatur",
+          description: "Langsame, gelenkschonende Muskelspannung unter konstanter Kontrolle ohne Sprünge.",
+          max_pain_threshold: 5,
+          min_energy_threshold: 5,
+          i18n: {
+            en: {
+              title: "Slow-Burn Lagree Core & Glutes (Low-Impact)",
+              focus_area: "Deep core & glutes",
+              description: "Slow, joint-friendly time-under-tension control without high-impact jumping.",
+            },
+            it: {
+              title: "Lagree lento Core & Glutei (Low-Impact)",
+              focus_area: "Core profondo e glutei",
+              description: "Controllo lento e senza impatti articolari con attenzione alla respirazione.",
+            },
+          },
+        },
+        {
+          id: "tr_ovulation_lagree_strength",
+          title: "Controlled Full-Body Stability (Lagree-Stil)",
+          phase: "ovulation",
+          style: "lagree_low_impact",
+          intensity: "moderat",
+          duration_min: 35,
+          focus_area: "Ganzkörper-Stabilität & Haltung",
+          description: "Fließende, kontrollierte Ganzkörper-Übungen mit ruhigen Übergängen und Bauchraum-Achtsamkeit.",
+          max_pain_threshold: 5,
+          min_energy_threshold: 5,
+          i18n: {
+            en: {
+              title: "Controlled Full-Body Stability (Lagree-Inspired)",
+              focus_area: "Full-body stability & posture",
+              description: "Controlled, low-impact full-body strength with smooth transitions and core awareness.",
+            },
+            it: {
+              title: "Stabilita controllata total body (stile Lagree)",
+              focus_area: "Stabilita generale e postura",
+              description: "Esercizi controllati a basso impatto con transizioni fluide.",
+            },
+          },
+        },
+        {
+          id: "tr_luteal_low_impact",
+          title: "Achtsames Pacing-Pilates & sanfte Dehnung",
+          phase: "luteal",
+          style: "low_impact_pacing",
+          intensity: "mild",
+          duration_min: 25,
+          focus_area: "Wirbelsäule, Hüfte & leichte Kraft",
+          description: "Ruhige Kraft-Ausdauer im mittleren Tempo ohne Pressatmung oder starke Bauchkompression.",
+          max_pain_threshold: 6,
+          min_energy_threshold: 4,
+          i18n: {
+            en: {
+              title: "Mindful Pacing Pilates & Soft Mobility",
+              focus_area: "Spine, hips & light strength",
+              description: "Steady, gentle strength work avoiding breath-holding or heavy abdominal pressure.",
+            },
+            it: {
+              title: "Pilates dolce di pacing e mobilita",
+              focus_area: "Colonna, anche e forza leggera",
+              description: "Lavoro muscolare dolce senza apnee o eccessiva pressione addominale.",
+            },
+          },
+        },
+        {
+          id: "tr_flare_calm_reset",
+          title: "10-Minuten Akut-Pause: Liegen, Wärme & Vagus-Atmung",
+          phase: "flare_restorative",
+          style: "restorative",
+          intensity: "restorative",
+          duration_min: 10,
+          focus_area: "Nervensystem & Bauchraum-Entlastung",
+          description: "Beine hochgelagert, Hände auf den Bauchraum, langes Ausatmen zur ruhigen Entspannung.",
+          max_pain_threshold: 10,
+          min_energy_threshold: 0,
+          i18n: {
+            en: {
+              title: "10-Minute Flare Reset: Legs Up, Warmth & Breath",
+              focus_area: "Nervous system & abdominal ease",
+              description: "Supported legs-up rest, warmth and extended exhales to help settle tension.",
+            },
+            it: {
+              title: "Pausa calma 10 minuti: gambe sollevate e respiro",
+              focus_area: "Sistema nervoso e distensione addominale",
+              description: "Riposo con gambe sollevate, calore e respirazione lenta.",
+            },
+          },
         },
       ],
     };
@@ -1073,6 +2055,10 @@
     getAnnualHeatmapData,
     summarizeMeasureEffectiveness,
     analyzePacingPatterns,
+    suggestNeutralAlternatives,
+    selectContextualKnowledgeCards,
+    filterAndAnnotateRecipes,
+    recommendPhaseTraining,
     generateClientDemoData,
   };
 })(window);

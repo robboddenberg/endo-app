@@ -139,6 +139,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
     ref_date = reference_date or date.today()
     start_date = ref_date - timedelta(days=89)
     rng = random.Random(42)
+    rng_extra = random.Random(43)
 
     nutrition_pool = ["antientzündlich", "warmes Frühstück", "hafer", "beeren", "gemüsesuppe", "fencheltee"]
     activity_pool = [
@@ -236,6 +237,37 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
         inflammation_score = _clamp_score(base_infl, 0, 10)
         energy_score = _clamp_score(base_energy, 1, 10)
 
+        # Separater RNG (Seed 43) fuer Stimmung, Schlaf, Verdauungs-Intensitaet & Kaffee-Muster
+        mood_base = energy_score * 0.75 + (10 - pain_score) * 0.25 + rng_extra.uniform(-0.8, 0.8)
+        mood_score = _clamp_score(mood_base, 1, 10)
+        sleep_base = 7.2 - pain_score * 0.22 + rng_extra.uniform(-0.9, 0.9)
+        sleep_score = _clamp_score(sleep_base, 1, 10)
+        sleep_hours = round(max(4.5, min(9.5, 5.2 + sleep_score * 0.35 + rng_extra.uniform(-0.3, 0.3))), 1)
+
+        mood_tags: List[str] = []
+        if mood_score >= 7:
+            mood_tags.append("ausgeglichen")
+        elif mood_score >= 5:
+            mood_tags.append("ruhig")
+        else:
+            mood_tags.append("angespannt")
+        if cycle_phase == "menstruation" and mood_score <= 5:
+            mood_tags.append("ruhesuchend")
+
+        food_items = ["warmes frühstück"]
+        food_reaction = ""
+        if idx % 12 == 5:
+            food_items.append("kaffee")
+            nutrition_tags.append("kaffee")
+            digestion_score = "unruhig"
+            if "blähbauch" not in digestion_tags:
+                digestion_tags.append("blähbauch")
+            food_reaction = "Nach Kaffee am Morgen leichtes Völlegefühl und Blähungen bemerkt."
+
+        digestion_intensity = bloating_level
+        if digestion_score == "unruhig" and digestion_intensity < 6:
+            digestion_intensity = 6
+
         daily_logs.append(
             {
                 "id": f"log_{current_date.isoformat()}",
@@ -245,6 +277,13 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
                 "pain_score": pain_score,
                 "inflammation_score": inflammation_score,
                 "energy_score": energy_score,
+                "mood_score": mood_score,
+                "mood_tags": mood_tags,
+                "sleep_score": sleep_score,
+                "sleep_hours": sleep_hours,
+                "digestion_intensity": digestion_intensity,
+                "food_items": food_items,
+                "food_reaction": food_reaction,
                 "nutrition_tags": list(dict.fromkeys(nutrition_tags)),
                 "nutrition_note": nutrition_note,
                 "activity_type": activity_type,
@@ -498,22 +537,517 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
             "id": "rec_1",
             "title": "Warmes Hafer-Kurkuma-Porridge",
             "prep_minutes": 5,
+            "protein_g": 18,
             "cycle_phase_hint": "Menstruation & Schubtage",
-            "notes": "Zarte Haferflocken mit warmem Wasser oder Haferdrink, Prise Kurkuma und Zimt.",
+            "cycle_phases": ["menstruation", "luteal"],
+            "ingredients": ["glutenfreie Haferflocken", "Haferdrink", "Hanfsamen", "Kurkuma", "Zimt"],
+            "trigger_tags": ["hafer", "kurkuma"],
+            "gut_friendly": True,
+            "notes": "Zarte Haferflocken mit warmem Haferdrink, 2 EL Hanfsamen, Prise Kurkuma und Zimt.",
+            "i18n": {
+                "en": {
+                    "title": "Warm Oat Turmeric Porridge",
+                    "cycle_phase_hint": "Menstruation & flare days",
+                    "notes": "Rolled gluten-free oats simmered with oat drink, 2 tbsp hemp seeds, turmeric and cinnamon.",
+                },
+                "it": {
+                    "title": "Porridge caldo d'avena e curcuma",
+                    "cycle_phase_hint": "Mestruazioni e giorni sensibili",
+                    "notes": "Fiocchi d'avena senza glutine con bevanda d'avena, semi di canapa, curcuma e cannella.",
+                },
+            },
         },
         {
             "id": "rec_2",
-            "title": "Milde Fenchel-Gemüsesuppe",
-            "prep_minutes": 8,
+            "title": "Milde Fenchel-Gemüsesuppe mit roten Linsen",
+            "prep_minutes": 10,
+            "protein_g": 19,
             "cycle_phase_hint": "Lutealphase",
-            "notes": "Pürierte Fenchel-Karotten-Suppe mit etwas Olivenöl, leicht verdaulich.",
+            "cycle_phases": ["luteal", "menstruation"],
+            "ingredients": ["Fenchel", "Karotten", "rote Linsen", "Olivenöl"],
+            "trigger_tags": ["fenchel", "linsen"],
+            "gut_friendly": True,
+            "notes": "Pürierte Fenchel-Karotten-Suppe mit feinen roten Linsen und Olivenöl, leicht verdaulich.",
+            "i18n": {
+                "en": {
+                    "title": "Mild Fennel & Red Lentil Soup",
+                    "cycle_phase_hint": "Luteal phase",
+                    "notes": "Blended fennel and carrot soup with soft red lentils and olive oil, gentle on digestion.",
+                },
+                "it": {
+                    "title": "Vellutata delicata di finocchi e lenticchie rosse",
+                    "cycle_phase_hint": "Fase luteale",
+                    "notes": "Crema di finocchi e carote con lenticchie rosse e olio d'oliva, leggera per l'intestino.",
+                },
+            },
         },
         {
             "id": "rec_3",
-            "title": "Basmatireis mit gedünsteter Zucchini",
+            "title": "Basmatireis mit gedünsteter Zucchini & Tofu",
             "prep_minutes": 10,
+            "protein_g": 24,
             "cycle_phase_hint": "Alle Phasen",
-            "notes": "Wenig gewürzt, warm serviert für entscheidungsfreie Tage.",
+            "cycle_phases": ["all"],
+            "ingredients": ["Basmatireis", "Zucchini", "Naturtofu", "Sesamöl"],
+            "trigger_tags": ["reis", "tofu"],
+            "gut_friendly": True,
+            "notes": "Wenig gewürzt, warm serviert für entscheidungsfreie Tage mit solider Proteinbasis.",
+            "i18n": {
+                "en": {
+                    "title": "Basmati Rice with Steamed Zucchini & Tofu",
+                    "cycle_phase_hint": "All phases",
+                    "notes": "Lightly seasoned, served warm for low-decision days with a gentle protein base.",
+                },
+                "it": {
+                    "title": "Riso basmati con zucchine al vapore e tofu",
+                    "cycle_phase_hint": "Tutte le fasi",
+                    "notes": "Poco condito, servito caldo per giorni semplici con un buon apporto proteico.",
+                },
+            },
+        },
+        {
+            "id": "rec_4",
+            "title": "Quinoa-Bowl mit Ofenlachs oder Tempeh",
+            "prep_minutes": 15,
+            "protein_g": 32,
+            "cycle_phase_hint": "Follikelphase & Ovulation",
+            "cycle_phases": ["follicular", "ovulation"],
+            "ingredients": ["Quinoa", "Lachs oder Tempeh", "gedünsteter Brokkoli", "Tahini"],
+            "trigger_tags": ["quinoa", "omega3"],
+            "gut_friendly": True,
+            "notes": "Proteinreiche Erholungs-Bowl fuer Kraftaufbau nach Low-Impact-Training.",
+            "i18n": {
+                "en": {
+                    "title": "Quinoa Bowl with Baked Salmon or Tempeh",
+                    "cycle_phase_hint": "Follicular & Ovulation",
+                    "notes": "High-protein recovery bowl supporting muscle maintenance after low-impact sessions.",
+                },
+                "it": {
+                    "title": "Bowl di quinoa con salmone al forno o tempeh",
+                    "cycle_phase_hint": "Fase follicolare e ovulazione",
+                    "notes": "Bowl ricca di proteine per il recupero muscolare dopo allenamento low-impact.",
+                },
+            },
+        },
+        {
+            "id": "rec_5",
+            "title": "Buchweizen-Beeren-Protein-Bowl",
+            "prep_minutes": 7,
+            "protein_g": 26,
+            "cycle_phase_hint": "Follikelphase",
+            "cycle_phases": ["follicular", "ovulation"],
+            "ingredients": ["Buchweizenflocken", "Kürbiskernprotein", "Heidelbeeren", "Mandelmus"],
+            "trigger_tags": ["buchweizen", "beeren"],
+            "gut_friendly": True,
+            "notes": "Sattmachendes Frühstück mit pflanzlichem Protein, ohne Weizen.",
+            "i18n": {
+                "en": {
+                    "title": "Buckwheat Berry Protein Bowl",
+                    "cycle_phase_hint": "Follicular phase",
+                    "notes": "Satiating morning bowl with pumpkin seed protein, blueberries and almond butter.",
+                },
+                "it": {
+                    "title": "Bowl proteica di grano saraceno e mirtilli",
+                    "cycle_phase_hint": "Fase follicolare",
+                    "notes": "Colazione saziante con proteine di semi di zucca, mirtilli e crema di mandorle.",
+                },
+            },
+        },
+        {
+            "id": "rec_6",
+            "title": "Vollkorn-Weizenpasta mit Erbsen & Ricotta",
+            "prep_minutes": 12,
+            "protein_g": 27,
+            "cycle_phase_hint": "Follikelphase",
+            "cycle_phases": ["follicular"],
+            "ingredients": ["Vollkorn-Weizenpasta", "Erbsen", "Ricotta", "Zitrone"],
+            "trigger_tags": ["gluten", "weizen"],
+            "gut_friendly": False,
+            "notes": "Schnelles Protein-Gericht; prueft automatisch deine persoenliche Ampel auf Gluten/Weizen.",
+            "i18n": {
+                "en": {
+                    "title": "Whole Wheat Pasta with Peas & Ricotta",
+                    "cycle_phase_hint": "Follicular phase",
+                    "notes": "Quick high-protein dish; automatically checked against your red traffic light list.",
+                },
+                "it": {
+                    "title": "Pasta integrale di grano con piselli e ricotta",
+                    "cycle_phase_hint": "Fase follicolare",
+                    "notes": "Piatto proteico veloce; confrontato automaticamente con la tua lista rossa.",
+                },
+            },
+        },
+    ]
+
+    knowledge_cards: List[Dict[str, Any]] = [
+        {
+            "id": "kc_ferritin_inflammation",
+            "category": "labs",
+            "title": "Ferritin bei Entzündungen gemeinsam mit CRP betrachten",
+            "summary": "Ferritin zeigt die Eisenspeicher an, verhält sich aber gleichzeitig als Akute-Phase-Protein. Bei Entzündungen im Körper können Ferritin-Werte höher erscheinen, als es die tatsächlichen Eisenspeicher sind. Ein scheinbar normaler Wert kann dann einen niedrigen Eisenstatus überdecken.",
+            "doctor_question_prompt": "Kann man meinen Ferritinwert zusammen mit einem Entzündungswert (z. B. CRP) ansehen?",
+            "source_label": "WHO Guideline: Use of ferritin concentrations to assess iron status (2020, ISBN 978-92-4-000012-4)",
+            "source_url": "https://www.who.int/publications/i/item/9789240000124",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["menstruation"],
+                "tags": ["müde", "erschöpfung"],
+                "lab_conditions": [
+                    {"parameter": "Ferritin", "op": "lt", "value": 70},
+                    {"parameter": "CRP", "op": "gt", "value": 3},
+                ],
+                "metric_conditions": [{"metric": "energy_score", "op": "lte", "value": 5}],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Reading ferritin alongside inflammation markers like CRP",
+                    "summary": "Ferritin reflects iron stores, yet it also rises as an acute-phase protein during inflammation. Because of this overlap, a ferritin value within the standard range can sometimes mask low iron stores when inflammation is active.",
+                    "doctor_question_prompt": "Can we interpret my ferritin level together with an inflammation marker such as CRP?",
+                },
+                "it": {
+                    "title": "Leggere la ferritina insieme a un valore infiammatorio (CRP)",
+                    "summary": "La ferritina indica le riserve di ferro, ma aumenta anche come proteina di fase acuta durante un'infiammazione. Un valore nella norma puo quindi talvolta mascherare una carenza di ferro.",
+                    "doctor_question_prompt": "Possiamo valutare il mio valore di ferritina insieme a un marcatore di infiammazione come la PCR?",
+                },
+            },
+        },
+        {
+            "id": "kc_gut_fodmap_endo_belly",
+            "category": "gut",
+            "title": "Warum Bauchbeschwerden und Blähungen zyklisch schwanken können",
+            "summary": "Darm und kleines Becken teilen sich übergeordnete Nervenbahnen. Bei anhaltender Reizung kann sich eine erhöhte viszerale Sensibilität zeigen, sodass normale Gasbildung stärker wahrgenommen wird. Studien beschreiben positive Alltagserfahrungen bei vorübergehender FODMAP-Beobachtung.",
+            "doctor_question_prompt": "Könnte ein zeitlich begrenztes Ernährungsprotokoll (z. B. angepasste FODMAP-Beobachtung) für meine Verdauung sinnvoll sein?",
+            "source_label": "Moore JS et al., Aust N Z J Obstet Gynaecol 2017 (PubMed PMID: 28303579)",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["luteal", "menstruation"],
+                "tags": ["blähbauch", "unruhig", "glutenhaltig", "kaffee"],
+                "lab_conditions": [],
+                "metric_conditions": [{"metric": "digestion_intensity", "op": "gte", "value": 5}],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Why bloating and gut sensitivity can shift across your cycle",
+                    "summary": "The gut and pelvic organs share overlapping nerve pathways. When local sensitivity is heightened, everyday gas or motility changes may feel much stronger. Clinical research reports improved bowel comfort for many participants trialing a structured low-FODMAP approach.",
+                    "doctor_question_prompt": "Would a structured, time-limited low-FODMAP observation or gut-focused nutrition consult make sense for my symptoms?",
+                },
+                "it": {
+                    "title": "Perche gonfiore e sensibilita intestinale possono variare nel ciclo",
+                    "summary": "Intestino e pelvi condividono vie nervose comuni. Studi clinici riportano un miglioramento del comfort digestivo con un'osservazione strutturata low-FODMAP.",
+                    "doctor_question_prompt": "Potrebbe essere utile un diario alimentare mirato o un breve percorso low-FODMAP seguito da uno specialista?",
+                },
+            },
+        },
+        {
+            "id": "kc_coffee_gut_motility",
+            "category": "nutrition",
+            "title": "Kaffee und Darmbewegung: Warum die Reaktion sehr individuell ist",
+            "summary": "Kaffee (auch entkoffeiniert) regt bei vielen Menschen die Darmmotorik innerhalb kurzer Zeit an. Gleichzeitig beeinflussen Zusätze wie Kuhmilch oder Timing (nüchtern vs. nach dem Essen) stark, ob Blähungen entstehen. Ein kurzes 7-Tage-Protokoll macht persönliche Muster sichtbar.",
+            "doctor_question_prompt": "Gibt es aus Ihrer Sicht Punkte zu Koffein oder Begleitstoffen, die bei meinen Bauchsymptomen relevant sind?",
+            "source_label": "Systematic GI Motility & IBS Dietary Literature (PubMed PMID: 28303579 / GI Reviews)",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["luteal"],
+                "tags": ["kaffee", "coffee", "blähbauch"],
+                "lab_conditions": [],
+                "metric_conditions": [],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Coffee and gut motility: why individual tolerance varies",
+                    "summary": "Both caffeinated and decaf coffee can stimulate colon motility within minutes. Added dairy, sweeteners, or drinking coffee on an empty stomach often matter just as much as the bean itself. A 7-day log helps clarify your personal pattern.",
+                    "doctor_question_prompt": "Is it worth noting caffeine timing or dairy additives in relation to my digestive flares?",
+                },
+                "it": {
+                    "title": "Caffe e motilita intestinale: perche la tolleranza e personale",
+                    "summary": "Sia il caffe normale sia il decaffeinato stimolano la motilita intestinale. Anche latte o assunzione a digiuno influiscono molto sul gonfiore.",
+                    "doctor_question_prompt": "Vale la pena monitorare l'orario del caffe o eventuali aggiunte in relazione ai miei sintomi intestinali?",
+                },
+            },
+        },
+        {
+            "id": "kc_cycle_phases_overview",
+            "category": "cycle",
+            "title": "Mit dem eigenen Zyklus statt gegen ihn planen",
+            "summary": "Hormonelle Schwankungen zwischen Follikel-, Ovulations-, Luteal- und Menstruationsphase können Belastbarkeit, Regeneration und Bauchgefühl verändern. Eigene Aufzeichnungen über zwei bis drei Zyklen liefern verlässlichere Anhaltspunkte als pauschale Kalender-Regeln.",
+            "doctor_question_prompt": "Welche zyklusabhängigen Muster aus meinem Tagebuch finden Sie für die weitere Begleitung am aussagekräftigsten?",
+            "source_label": "ESHRE Guideline: Endometriosis (Becker CM et al., Hum Reprod Open 2022)",
+            "source_url": "https://doi.org/10.1093/hropen/hoac009",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["follicular", "ovulation", "luteal", "menstruation"],
+                "tags": [],
+                "lab_conditions": [],
+                "metric_conditions": [],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Working with your cycle rather than against it",
+                    "summary": "Shifts across follicular, ovulatory, luteal and menstrual days can influence energy, recovery and digestive comfort. Tracking two to three full cycles reveals personal patterns far more accurately than generic calendar assumptions.",
+                    "doctor_question_prompt": "Which cyclical patterns in my log stand out most for our next steps?",
+                },
+                "it": {
+                    "title": "Pianificare con il proprio ciclo invece che contro di esso",
+                    "summary": "Le variazioni ormonali tra le fasi del ciclo possono influenzare energia e comfort addominale. Osservare due o tre cicli aiuta a riconoscere i propri schemi.",
+                    "doctor_question_prompt": "Quali andamenti ciclici del mio diario ritiene piu utili da considerare?",
+                },
+            },
+        },
+        {
+            "id": "kc_low_impact_pelvic_floor",
+            "category": "movement",
+            "title": "Sanftes Low-Impact-Training & Beckenboden-Entspannung",
+            "summary": "Aktuelle systematische Reviews zeigen, dass angepasste Low-Impact-Bewegung und gezielte Beckenboden-Physiotherapie alltägliche Grundschmerzen und Muskelanspannung positiv begleiten können. Besonders an sensiblen Tagen stehen Kontrolle und Entspannung vor maximaler Intensität.",
+            "doctor_question_prompt": "Wäre eine spezialisierte Beckenboden-Physiotherapie zur Entlastung der Beckenmuskulatur für mich passend?",
+            "source_label": "Pelvic Floor & Low-Impact Exercise Trials (PubMed PMID: 41006088, 40705433)",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/41006088/",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["follicular", "ovulation", "luteal"],
+                "tags": ["verspannt", "pilates", "yoga"],
+                "lab_conditions": [],
+                "metric_conditions": [{"metric": "pain_score", "op": "gte", "value": 4}],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Low-impact movement and pelvic floor relaxation",
+                    "summary": "Recent systematic reviews suggest tailored low-impact training and pelvic floor physiotherapy can support baseline pelvic comfort and reduce muscle guarding. Controlled tempo and breathing matter more than high impact on sensitive days.",
+                    "doctor_question_prompt": "Would a referral for specialized pelvic floor physiotherapy be helpful alongside my current routine?",
+                },
+                "it": {
+                    "title": "Movimento low-impact e rilassamento del pavimento pelvico",
+                    "summary": "Recenti revisioni indicano che l'esercizio low-impact e la fisioterapia del pavimento pelvico possono accompagnare positivamente il comfort quotidiano.",
+                    "doctor_question_prompt": "Una fisioterapia mirata del pavimento pelvico potrebbe essere utile nel mio percorso?",
+                },
+            },
+        },
+        {
+            "id": "kc_pain_stage_non_linear",
+            "category": "pain",
+            "title": "Warum Schmerzstärke nicht direkt mit Bildgebungs-Stadien zusammenhängt",
+            "summary": "Die ESHRE-Leitlinie weist ausdrücklich darauf hin, dass die wahrgenommene Schmerzintensität nicht linear mit sichtbaren Befunden in Ultraschall oder OP-Stadien übereinstimmen muss. Auch bei unauffälliger Routine-Bildgebung verdienen deine dokumentierten Beschwerden Aufmerksamkeit.",
+            "doctor_question_prompt": "Welche weiteren Abklärungsschritte sind sinnvoll, wenn Beschwerden trotz unauffälliger Standardbildgebung anhalten?",
+            "source_label": "ESHRE Guideline: Endometriosis (2022), Diagnostic Framework",
+            "source_url": "https://doi.org/10.1093/hropen/hoac009",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["menstruation", "luteal"],
+                "tags": ["schmerz", "krämpfe"],
+                "lab_conditions": [],
+                "metric_conditions": [{"metric": "pain_score", "op": "gte", "value": 6}],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Why pain intensity does not always mirror imaging results",
+                    "summary": "The 2022 ESHRE guideline emphasizes that symptom severity does not correlate linearly with visible lesion stage. Even when routine ultrasound looks unremarkable, your documented pain patterns remain clinically valid.",
+                    "doctor_question_prompt": "What diagnostic follow-ups make sense if cyclical symptoms persist despite unremarkable routine imaging?",
+                },
+                "it": {
+                    "title": "Perche l'intensita del dolore non riflette sempre gli esami standard",
+                    "summary": "Le linee guida ESHRE sottolineano che la gravita dei sintomi non corrisponde sempre allo stadio visibile. Anche con ecografia nella norma, i sintomi documentati restano rilevanti.",
+                    "doctor_question_prompt": "Quali approfondimenti sono consigliabili se i sintomi ciclici persistono nonostante esami standard nella norma?",
+                },
+            },
+        },
+        {
+            "id": "kc_sleep_mind_pain_loop",
+            "category": "mind",
+            "title": "Schlaf, Nervensystem und Schmerzverarbeitung im Zusammenspiel",
+            "summary": "Studien beobachten eine enge Wechselwirkung zwischen unruhigem Schlaf, psychischer Anspannung und herabgesetzter Schmerzschwelle am Folgetag. Kleine abendliche Entlastungsroutinen und das gemeinsame Erfassen von Schlaf und Stimmung machen diesen Kreislauf erkennbar.",
+            "doctor_question_prompt": "Gibt es unterstützende Angebote für Schlafqualität und Schmerzverarbeitung im Rahmen einer multimodalen Begleitung?",
+            "source_label": "de Souza et al. 2023 (PMID: 37209169) & Allaire et al. 2020 (PMID: 32176592)",
+            "source_url": "https://pubmed.ncbi.nlm.nih.gov/37209169/",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["luteal"],
+                "tags": ["stress", "angespannt"],
+                "lab_conditions": [],
+                "metric_conditions": [
+                    {"metric": "sleep_score", "op": "lte", "value": 5},
+                    {"metric": "mood_score", "op": "lte", "value": 5},
+                ],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "How sleep quality and nervous system tension interact with pain",
+                    "summary": "Clinical studies describe a bidirectional loop between poor sleep, emotional strain and heightened pain sensitivity the next day. Tracking sleep and mood alongside pain helps spot when recovery needs priority.",
+                    "doctor_question_prompt": "Are there supportive multimodal options for sleep and nervous-system recovery you recommend?",
+                },
+                "it": {
+                    "title": "Sonno, sistema nervoso e percezione del dolore",
+                    "summary": "Diversi studi evidenziano un legame bidirezionale tra sonno disturbato, tensione emotiva e sensibilita al dolore il giorno seguente.",
+                    "doctor_question_prompt": "Esistono percorsi di supporto per migliorare la qualita del sonno e la gestione del dolore?",
+                },
+            },
+        },
+        {
+            "id": "kc_doctor_prep_structured",
+            "category": "doctor_visit",
+            "title": "Strukturiert ins Arztgespräch: 3 Kernbeobachtungen statt Zettelchaos",
+            "summary": "Die diagnostische Verzögerung bei Endometriose beträgt laut Leitlinien oft mehrere Jahre. Eine sachliche 1-bis-2-Seiten-Übersicht mit Zyklustagen, wiederkehrenden Darm- oder Schmerzmustern und bis zu drei klaren Fragen spart Zeit in der Sprechstunde.",
+            "doctor_question_prompt": "Können wir diese drei Hauptpunkte aus meinem Verlaufsbericht heute gemeinsam priorisieren?",
+            "source_label": "ESHRE Guideline: Endometriosis (2022), Diagnostic Delay & History Taking",
+            "source_url": "https://doi.org/10.1093/hropen/hoac009",
+            "version": "1.0",
+            "last_reviewed_at": "2026-11-29",
+            "context_triggers": {
+                "cycle_phases": ["menstruation", "follicular", "ovulation", "luteal"],
+                "tags": [],
+                "lab_conditions": [],
+                "metric_conditions": [],
+            },
+            "is_archived": False,
+            "i18n": {
+                "en": {
+                    "title": "Preparing for appointments with three clear observations",
+                    "summary": "Guidelines note that diagnostic delays often span years. Bringing a calm 1 to 2 page summary of cyclical symptoms, gut patterns, lab values and three focused questions helps make short appointments far more productive.",
+                    "doctor_question_prompt": "Could we review and prioritize these top three observations from my summary today?",
+                },
+                "it": {
+                    "title": "Prepararsi alla visita con tre osservazioni chiare",
+                    "summary": "Portare un riepilogo sintetico di 1 o 2 pagine con andamento del ciclo, sintomi digestivi e tre domande mirate rende il colloquio medico piu efficace.",
+                    "doctor_question_prompt": "Possiamo dare priorita a questi tre punti principali dal mio diario di monitoraggio?",
+                },
+            },
+        },
+    ]
+
+    training_sessions: List[Dict[str, Any]] = [
+        {
+            "id": "tr_menstruation_restore",
+            "title": "Sanftes Beckenboden-Release & Atemfluss",
+            "phase": "menstruation",
+            "style": "restorative_mobility",
+            "intensity": "restorative",
+            "duration_min": 15,
+            "focus_area": "Beckenboden & unterer Rücken",
+            "description": "Langsame Zwerchfell-Atmung, sanfte Hüftöffnung und Entlastungshaltungen im Liegen.",
+            "max_pain_threshold": 8,
+            "min_energy_threshold": 2,
+            "i18n": {
+                "en": {
+                    "title": "Gentle Pelvic Floor Release & Breath Flow",
+                    "focus_area": "Pelvic floor & lower back",
+                    "description": "Slow diaphragmatic breathing, supported hip opening and floor-based release poses.",
+                },
+                "it": {
+                    "title": "Rilascio dolce del pavimento pelvico e respiro",
+                    "focus_area": "Pavimento pelvico e zona lombare",
+                    "description": "Respirazione diaframmatica lenta e posizioni di scarico a terra.",
+                },
+            },
+        },
+        {
+            "id": "tr_follicular_lagree_core",
+            "title": "Slow-Burn Lagree Core & Glutes (Low-Impact)",
+            "phase": "follicular",
+            "style": "lagree_low_impact",
+            "intensity": "moderat",
+            "duration_min": 30,
+            "focus_area": "Tiefer Rumpf & Gesäßmuskulatur",
+            "description": "Langsame, gelenkschonende Muskelspannung unter konstanter Kontrolle ohne Sprünge.",
+            "max_pain_threshold": 5,
+            "min_energy_threshold": 5,
+            "i18n": {
+                "en": {
+                    "title": "Slow-Burn Lagree Core & Glutes (Low-Impact)",
+                    "focus_area": "Deep core & glutes",
+                    "description": "Slow, joint-friendly time-under-tension control without high-impact jumping.",
+                },
+                "it": {
+                    "title": "Lagree lento Core & Glutei (Low-Impact)",
+                    "focus_area": "Core profondo e glutei",
+                    "description": "Controllo lento e senza impatti articolari con attenzione alla respirazione.",
+                },
+            },
+        },
+        {
+            "id": "tr_ovulation_lagree_strength",
+            "title": "Controlled Full-Body Stability (Lagree-Stil)",
+            "phase": "ovulation",
+            "style": "lagree_low_impact",
+            "intensity": "moderat",
+            "duration_min": 35,
+            "focus_area": "Ganzkörper-Stabilität & Haltung",
+            "description": "Fließende, kontrollierte Ganzkörper-Übungen mit ruhigen Übergängen und Bauchraum-Achtsamkeit.",
+            "max_pain_threshold": 5,
+            "min_energy_threshold": 5,
+            "i18n": {
+                "en": {
+                    "title": "Controlled Full-Body Stability (Lagree-Inspired)",
+                    "focus_area": "Full-body stability & posture",
+                    "description": "Controlled, low-impact full-body strength with smooth transitions and core awareness.",
+                },
+                "it": {
+                    "title": "Stabilita controllata total body (stile Lagree)",
+                    "focus_area": "Stabilita generale e postura",
+                    "description": "Esercizi controllati a basso impatto con transizioni fluide.",
+                },
+            },
+        },
+        {
+            "id": "tr_luteal_low_impact",
+            "title": "Achtsames Pacing-Pilates & sanfte Dehnung",
+            "phase": "luteal",
+            "style": "low_impact_pacing",
+            "intensity": "mild",
+            "duration_min": 25,
+            "focus_area": "Wirbelsäule, Hüfte & leichte Kraft",
+            "description": "Ruhige Kraft-Ausdauer im mittleren Tempo ohne Pressatmung oder starke Bauchkompression.",
+            "max_pain_threshold": 6,
+            "min_energy_threshold": 4,
+            "i18n": {
+                "en": {
+                    "title": "Mindful Pacing Pilates & Soft Mobility",
+                    "focus_area": "Spine, hips & light strength",
+                    "description": "Steady, gentle strength work avoiding breath-holding or heavy abdominal pressure.",
+                },
+                "it": {
+                    "title": "Pilates dolce di pacing e mobilita",
+                    "focus_area": "Colonna, anche e forza leggera",
+                    "description": "Lavoro muscolare dolce senza apnee o eccessiva pressione addominale.",
+                },
+            },
+        },
+        {
+            "id": "tr_flare_calm_reset",
+            "title": "10-Minuten Akut-Pause: Liegen, Wärme & Vagus-Atmung",
+            "phase": "flare_restorative",
+            "style": "restorative",
+            "intensity": "restorative",
+            "duration_min": 10,
+            "focus_area": "Nervensystem & Bauchraum-Entlastung",
+            "description": "Beine hochgelagert, Hände auf den Bauchraum, langes Ausatmen zur ruhigen Entspannung.",
+            "max_pain_threshold": 10,
+            "min_energy_threshold": 0,
+            "i18n": {
+                "en": {
+                    "title": "10-Minute Flare Reset: Legs Up, Warmth & Breath",
+                    "focus_area": "Nervous system & abdominal ease",
+                    "description": "Supported legs-up rest, warmth and extended exhales to help settle tension.",
+                },
+                "it": {
+                    "title": "Pausa calma 10 minuti: gambe sollevate e respiro",
+                    "focus_area": "Sistema nervoso e distensione addominale",
+                    "description": "Riposo con gambe sollevate, calore e respirazione lenta.",
+                },
+            },
         },
     ]
 
@@ -528,6 +1062,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
             "pin_enabled": False,
             "cycle_average_length": 28,
             "theme_mode": "light",
+            "language": "en",
             "custom_fields": [
                 {
                     "id": "cf_bloating_level",
@@ -562,6 +1097,8 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
         "studies": [dict(item) for item in CURATED_STUDIES],
         "appointment_profiles": appointment_profiles,
         "flare_recipes": flare_recipes,
+        "knowledge_cards": knowledge_cards,
+        "training_sessions": training_sessions,
     }
 
 

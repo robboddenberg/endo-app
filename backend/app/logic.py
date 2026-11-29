@@ -50,7 +50,7 @@ def _parse_iso_date(value: Any) -> Optional[date]:
 
 def _extract_tags(log: Dict[str, Any]) -> List[str]:
     raw_tags: List[str] = []
-    for field in ("nutrition_tags", "digestion_tags", "tags"):
+    for field in ("nutrition_tags", "digestion_tags", "food_items", "mood_tags", "tags"):
         items = log.get(field)
         if isinstance(items, list):
             for item in items:
@@ -161,6 +161,47 @@ def analyze_lag_correlations(
             energy_delta = round(avg_energy - base_energy, 2)
             max_abs_delta = round(max(abs(pain_delta), abs(infl_delta)), 2)
 
+            exp_mood_vals = [
+                float(x["mood_score"])
+                for x in exposed_logs
+                if x.get("mood_score") is not None and not isinstance(x.get("mood_score"), bool)
+            ]
+            base_mood_vals = [
+                float(x["mood_score"])
+                for x in baseline_logs
+                if x.get("mood_score") is not None and not isinstance(x.get("mood_score"), bool)
+            ]
+            avg_mood = round(_mean(exp_mood_vals), 2) if exp_mood_vals else None
+            mood_delta = (
+                round(avg_mood - _mean(base_mood_vals), 2)
+                if exp_mood_vals and base_mood_vals
+                else None
+            )
+
+            exp_sleep_vals = [
+                float(x["sleep_score"])
+                for x in exposed_logs
+                if x.get("sleep_score") is not None and not isinstance(x.get("sleep_score"), bool)
+            ]
+            base_sleep_vals = [
+                float(x["sleep_score"])
+                for x in baseline_logs
+                if x.get("sleep_score") is not None and not isinstance(x.get("sleep_score"), bool)
+            ]
+            avg_sleep = round(_mean(exp_sleep_vals), 2) if exp_sleep_vals else None
+            sleep_delta = (
+                round(avg_sleep - _mean(base_sleep_vals), 2)
+                if exp_sleep_vals and base_sleep_vals
+                else None
+            )
+
+            gut_unruhig_count = sum(
+                1
+                for x in exposed_logs
+                if str(x.get("digestion_score") or "").strip().lower() == "unruhig"
+            )
+            gut_unruhig_rate = round(gut_unruhig_count / n_count, 2) if n_count > 0 else 0.0
+
             neutral_hint = (
                 f"Verzögerungs-Detektiv: An Tagen ({offset_label}) nach '{tag}' lag dein "
                 f"Schmerzscore im Schnitt {pain_delta:+.1f} Punkte und dein Entzündungsscore "
@@ -184,6 +225,11 @@ def analyze_lag_correlations(
                     "avg_energy": avg_energy,
                     "baseline_energy": base_energy,
                     "energy_delta": energy_delta,
+                    "avg_mood": avg_mood,
+                    "mood_delta": mood_delta,
+                    "avg_sleep": avg_sleep,
+                    "sleep_delta": sleep_delta,
+                    "gut_unruhig_rate": gut_unruhig_rate,
                     "max_abs_delta": max_abs_delta,
                     "neutral_hint": neutral_hint,
                 }
@@ -214,6 +260,7 @@ def determine_cycle_phase(cycle_day: int, cycle_length: int = 28) -> str:
 def calculate_cycle_stats(
     daily_logs: List[Dict[str, Any]],
     cycle_average_length: int = 28,
+    lang: str = "de",
 ) -> Dict[str, Any]:
     """Berechnet Zyklus-Kompass Kennzahlen, Tagesdurchschnitte und neutralen Tagesimpuls."""
     cycle_length = max(15, min(60, _safe_int(cycle_average_length, 28)))
@@ -273,6 +320,21 @@ def calculate_cycle_stats(
     for phase_name in ("menstruation", "follicular", "ovulation", "luteal"):
         bucket = by_phase.get(phase_name, [])
         if bucket:
+            mood_vals = [
+                float(x["mood_score"])
+                for x in bucket
+                if x.get("mood_score") is not None and not isinstance(x.get("mood_score"), bool)
+            ]
+            sleep_vals = [
+                float(x["sleep_score"])
+                for x in bucket
+                if x.get("sleep_score") is not None and not isinstance(x.get("sleep_score"), bool)
+            ]
+            unruhig_count = sum(
+                1
+                for x in bucket
+                if str(x.get("digestion_score") or "").strip().lower() == "unruhig"
+            )
             phase_averages[phase_name] = {
                 "count": len(bucket),
                 "avg_pain": round(_mean([_safe_float(x.get("pain_score")) for x in bucket]), 2),
@@ -282,6 +344,9 @@ def calculate_cycle_stats(
                 "avg_energy": round(
                     _mean([_safe_float(x.get("energy_score")) for x in bucket]), 2
                 ),
+                "avg_mood": round(_mean(mood_vals), 2) if mood_vals else None,
+                "avg_sleep": round(_mean(sleep_vals), 2) if sleep_vals else None,
+                "gut_unruhig_pct": round((unruhig_count / len(bucket)) * 100.0, 1),
             }
 
     phase_stat = phase_averages.get(current_phase)
@@ -589,4 +654,427 @@ def analyze_pacing_patterns(
         "baseline_avg_inflammation": base_infl,
         "inflammation_delta": infl_delta,
         "neutral_hint": neutral_hint,
+    }
+
+
+ALTERNATIVE_CATALOG: Dict[str, Dict[str, Any]] = {
+    "kaffee": {
+        "keywords": ("kaffee", "coffee", "espresso", "koffein"),
+        "alternatives": {
+            "de": ["Lupinenkaffee", "Mild gebrühter Matcha mit Haferdrink", "Zichorien- oder Kräuteraufguss"],
+            "en": ["Lupin coffee", "Mild matcha with oat drink", "Roasted chicory or herbal infusion"],
+            "it": ["Caffe di lupini", "Matcha leggero con bevanda d'avena", "Infuso di cicoria o tisana"],
+        },
+        "experiment": {
+            "de": "7-Tage-Beobachtung: Kaffee nach dem Frühstück testen oder vorübergehend durch Lupinenkaffee ersetzen.",
+            "en": "7-day observation: Try coffee after breakfast or swap temporarily for lupin coffee.",
+            "it": "Osservazione 7 giorni: prova il caffe dopo colazione o sostituiscilo con caffe di lupini.",
+        },
+    },
+    "gluten": {
+        "keywords": ("glutenhaltig", "gluten", "weizen", "brot", "wheat", "pasta"),
+        "alternatives": {
+            "de": ["Haferflocken (glutenfrei)", "Buchweizen- oder Quinoa-Porridge", "Reis- oder Hirsegerichte"],
+            "en": ["Gluten-free rolled oats", "Buckwheat or quinoa porridge", "Warm rice or millet bowls"],
+            "it": ["Fiocchi d'avena senza glutine", "Porridge di grano saraceno o quinoa", "Piatti caldi di riso o miglio"],
+        },
+        "experiment": {
+            "de": "14-Tage-Selbst-Experiment: Weizen- und Gluten-Pausen im Tagebuch mit deinem Bauchgefühl vergleichen.",
+            "en": "14-day self-experiment: Compare wheat-free days with your digestive notes.",
+            "it": "Esperimento 14 giorni: confronta i giorni senza grano con i tuoi appunti digestivi.",
+        },
+    },
+    "zucker": {
+        "keywords": ("zuckerreich", "zucker", "süß", "fertigsnacks", "sugar"),
+        "alternatives": {
+            "de": ["Warme Beeren mit Nussmus", "Datteln mit Mandelmus", "Ungesüßter Kräutertee mit Zimt"],
+            "en": ["Warm berries with nut butter", "Dates with almond butter", "Cinnamon herbal tea"],
+            "it": ["Frutti di bosco caldi con crema di mandorle", "Datteri con crema di noci", "Tisana alla cannella"],
+        },
+        "experiment": {
+            "de": "7-Tage-Beobachtung: Nachmittags-Snacks auf komplexe Kohlenhydrate und Protein umstellen.",
+            "en": "7-day observation: Pair afternoon snacks with protein and slow-release carbs.",
+            "it": "Osservazione 7 giorni: abbina gli spuntini pomeridiani a proteine e fibre.",
+        },
+    },
+    "milch": {
+        "keywords": ("milch", "laktose", "sahne", "käse", "dairy"),
+        "alternatives": {
+            "de": ["Ungerösteter Haferdrink", "Kokos- oder Mandeljoghurt", "Gekochte, milde Suppen ohne Sahne"],
+            "en": ["Plain oat drink", "Coconut or almond yogurt", "Mild broth-based warm soups"],
+            "it": ["Bevanda d'avena semplice", "Yogurt di cocco o mandorla", "Zuppe calde leggere con brodo"],
+        },
+        "experiment": {
+            "de": "7-Tage-Beobachtung: Pflanzliche Alternativen im Morgengetränk testen und Verdauung notieren.",
+            "en": "7-day observation: Try plant-based milk alternatives and log digestive comfort.",
+            "it": "Osservazione 7 giorni: prova alternative vegetali e annota la digestione.",
+        },
+    },
+    "hiit": {
+        "keywords": ("hiit", "intensiv", "sprint"),
+        "alternatives": {
+            "de": ["Langsames Lagree / Controlled Low-Impact", "Sanftes Yin-Yoga", "Spaziergang mit Zwerchfell-Atmung"],
+            "en": ["Slow-burn Lagree / low-impact core", "Restorative yoga", "Gentle walk with diaphragmatic breathing"],
+            "it": ["Lagree lento / low-impact controllato", "Yoga ristorativo", "Passeggiata con respirazione diaframmatica"],
+        },
+        "experiment": {
+            "de": "Zyklus-Check: Intensives Training eher in Follikel-/Ovulationsphase legen und in der Lutealphase auf Low-Impact wechseln.",
+            "en": "Cycle check: Schedule higher effort in follicular days and switch to low-impact in the luteal phase.",
+            "it": "Verifica ciclo: sposta gli sforzi intensi nella fase follicolare e scegli low-impact in fase luteale.",
+        },
+    },
+}
+
+
+def suggest_neutral_alternatives(
+    correlations: List[Dict[str, Any]],
+    ampel_items: List[Dict[str, Any]],
+    lang: str = "de",
+) -> List[Dict[str, Any]]:
+    """Erstellt rein beschreibende Beobachtungshinweise mit unverbindlichen Alternativen-Ideen."""
+    norm_lang = lang if lang in ("en", "de", "it") else "de"
+    suggestions: List[Dict[str, Any]] = []
+    seen_groups = set()
+
+    def match_group(text: str) -> Optional[str]:
+        low = text.lower()
+        for group_key, meta in ALTERNATIVE_CATALOG.items():
+            if any(kw in low for kw in meta["keywords"]):
+                return group_key
+        return None
+
+    for corr in correlations or []:
+        tag = str(corr.get("tag") or "").strip()
+        if not tag:
+            continue
+        p_delta = _safe_float(corr.get("pain_delta"))
+        i_delta = _safe_float(corr.get("inflammation_delta"))
+        gut_rate = _safe_float(corr.get("gut_unruhig_rate"))
+        if p_delta < 1.0 and i_delta < 1.0 and gut_rate < 0.5:
+            continue
+
+        group_key = match_group(tag)
+        if not group_key or group_key in seen_groups:
+            continue
+        seen_groups.add(group_key)
+        meta = ALTERNATIVE_CATALOG[group_key]
+        n_val = int(corr.get("n") or 0)
+        offset_label = str(corr.get("offset_label") or "t+24h")
+
+        if norm_lang == "en":
+            obs = (
+                f"Observation: After '{tag}' ({offset_label}), pain averaged {p_delta:+.1f} and "
+                f"inflammation {i_delta:+.1f} vs. baseline (n={n_val})."
+            )
+        elif norm_lang == "it":
+            obs = (
+                f"Osservazione: Dopo '{tag}' ({offset_label}), dolore {p_delta:+.1f} e "
+                f"infiammazione {i_delta:+.1f} rispetto alla base (n={n_val})."
+            )
+        else:
+            obs = (
+                f"Beobachtung: Nach '{tag}' ({offset_label}) lagen Schmerz {p_delta:+.1f} und "
+                f"Entzündung {i_delta:+.1f} gegenüber deiner Baseline (n={n_val} Einträge)."
+            )
+
+        suggestions.append(
+            {
+                "trigger": tag,
+                "group": group_key,
+                "observation": obs,
+                "alternatives": list(meta["alternatives"][norm_lang]),
+                "experiment_idea": meta["experiment"][norm_lang],
+            }
+        )
+
+    for item in ampel_items or []:
+        if str(item.get("status") or "").lower() != "red":
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        group_key = match_group(name)
+        if not group_key or group_key in seen_groups:
+            continue
+        seen_groups.add(group_key)
+        meta = ALTERNATIVE_CATALOG[group_key]
+        if norm_lang == "en":
+            obs = f"Marked on your red traffic light list: '{name}'."
+        elif norm_lang == "it":
+            obs = f"Segnalato nella tua lista rossa personale: '{name}'."
+        else:
+            obs = f"Auf deiner roten Ampel-Liste notiert: '{name}'."
+        suggestions.append(
+            {
+                "trigger": name,
+                "group": group_key,
+                "observation": obs,
+                "alternatives": list(meta["alternatives"][norm_lang]),
+                "experiment_idea": meta["experiment"][norm_lang],
+            }
+        )
+
+    return suggestions
+
+
+def select_contextual_knowledge_cards(
+    cards: List[Dict[str, Any]],
+    daily_logs: List[Dict[str, Any]],
+    lab_entries: List[Dict[str, Any]],
+    cycle_stats: Dict[str, Any],
+    correlations: Optional[List[Dict[str, Any]]] = None,
+    limit: int = 3,
+) -> List[Dict[str, Any]]:
+    """Waehlt kontextbezogen die passendsten Wissenskarten anhand von Zyklus, Logs und Laborwerten aus."""
+    active_cards = [c for c in (cards or []) if isinstance(c, dict) and not c.get("is_archived")]
+    if not active_cards:
+        return []
+
+    current_phase = str((cycle_stats or {}).get("current_phase") or "").strip().lower()
+
+    sorted_logs = sorted(
+        [x for x in (daily_logs or []) if _parse_iso_date(x.get("date")) is not None],
+        key=lambda x: str(x.get("date")),
+    )
+    recent_7 = sorted_logs[-7:]
+    recent_3 = sorted_logs[-3:]
+
+    recent_tags = set()
+    for log in recent_7:
+        for t in _extract_tags(log):
+            recent_tags.add(t)
+        if str(log.get("digestion_score") or "").strip().lower() == "unruhig":
+            recent_tags.add("unruhig")
+
+    for corr in (correlations or [])[:5]:
+        if _safe_float(corr.get("pain_delta")) >= 1.0 or _safe_float(corr.get("inflammation_delta")) >= 1.0:
+            recent_tags.add(str(corr.get("tag") or "").lower())
+
+    recent_metrics: Dict[str, float] = {}
+    if recent_3:
+        for key in ("pain_score", "inflammation_score", "energy_score", "sleep_score", "mood_score", "digestion_intensity"):
+            vals = [
+                float(x[key])
+                for x in recent_3
+                if x.get(key) is not None and not isinstance(x.get(key), bool)
+            ]
+            if vals:
+                recent_metrics[key] = _mean(vals)
+
+    # Juengster Laborwert pro Parameter (kleingeschrieben)
+    latest_labs: Dict[str, float] = {}
+    sorted_labs = sorted(
+        [l for l in (lab_entries or []) if isinstance(l, dict) and l.get("parameter")],
+        key=lambda l: str(l.get("date") or ""),
+    )
+    for lab in sorted_labs:
+        param = str(lab.get("parameter") or "").strip().lower()
+        try:
+            latest_labs[param] = float(lab.get("value"))
+        except (TypeError, ValueError):
+            continue
+
+    scored: List[Tuple[int, Dict[str, Any]]] = []
+    for card in active_cards:
+        triggers = card.get("context_triggers") or {}
+        if not isinstance(triggers, dict):
+            triggers = {}
+        score = 0
+        reasons: List[str] = []
+
+        # 1. Zyklusphase (+3)
+        trig_phases = [str(p).strip().lower() for p in (triggers.get("cycle_phases") or [])]
+        if current_phase and current_phase in trig_phases:
+            score += 3
+            reasons.append(PHASE_LABELS_DE.get(current_phase, current_phase))
+
+        # 2. Laborbedingungen (+3)
+        for cond in triggers.get("lab_conditions") or []:
+            if not isinstance(cond, dict):
+                continue
+            param = str(cond.get("parameter") or "").strip().lower()
+            op = str(cond.get("op") or "").strip().lower()
+            threshold = _safe_float(cond.get("value"), 0.0)
+            if param in latest_labs:
+                val = latest_labs[param]
+                matched = (
+                    (op == "lt" and val < threshold)
+                    or (op == "lte" and val <= threshold)
+                    or (op == "gt" and val > threshold)
+                    or (op == "gte" and val >= threshold)
+                )
+                if matched:
+                    score += 3
+                    reasons.append(f"Labor: {cond.get('parameter')} ({val:g})")
+
+        # 3. Tags aus den letzten 7 Tagen (+2 pro Treffer, max +4)
+        trig_tags = [str(t).strip().lower() for t in (triggers.get("tags") or [])]
+        matched_tags = [t for t in trig_tags if t in recent_tags]
+        if matched_tags:
+            score += min(4, 2 * len(matched_tags))
+            reasons.append(f"Tagebuch: {', '.join(matched_tags[:2])}")
+
+        # 4. Metrik-Schwellen aus den letzten 3 Tagen (+2)
+        for cond in triggers.get("metric_conditions") or []:
+            if not isinstance(cond, dict):
+                continue
+            metric = str(cond.get("metric") or "").strip()
+            op = str(cond.get("op") or "").strip().lower()
+            threshold = _safe_float(cond.get("value"), 0.0)
+            if metric in recent_metrics:
+                val = recent_metrics[metric]
+                matched = (
+                    (op == "lt" and val < threshold)
+                    or (op == "lte" and val <= threshold)
+                    or (op == "gt" and val > threshold)
+                    or (op == "gte" and val >= threshold)
+                )
+                if matched:
+                    score += 2
+                    reasons.append(f"Verlauf: {metric.replace('_score', '')}")
+
+        enriched = dict(card)
+        enriched["relevance_score"] = score
+        enriched["match_reasons"] = reasons
+        scored.append((score, enriched))
+
+    scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("id") or "")))
+    return [pair[1] for pair in scored[: max(1, int(limit))]]
+
+
+def _extract_red_ampel_keywords(ampel_items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    red_entries: List[Dict[str, Any]] = []
+    for item in ampel_items or []:
+        if not isinstance(item, dict) or str(item.get("status") or "").lower() != "red":
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        tokens = [
+            tok.strip(".,;:()").lower()
+            for tok in name.replace("-", " ").split()
+            if len(tok.strip(".,;:()")) >= 4
+        ]
+        # Typische Stammwoerter fuer bessere Erkennung (z. B. glutenhaltig <-> gluten/weizen)
+        extra_tokens = []
+        low_name = name.lower()
+        if "gluten" in low_name or "brot" in low_name or "weizen" in low_name:
+            extra_tokens.extend(["gluten", "glutenhaltig", "weizen", "dinkel"])
+        if "kaffee" in low_name:
+            extra_tokens.extend(["kaffee", "coffee", "koffein"])
+        if "fertig" in low_name or "zucker" in low_name:
+            extra_tokens.extend(["zucker", "fertig", "zuckerreich"])
+        red_entries.append(
+            {
+                "name": name,
+                "keywords": list(dict.fromkeys([low_name] + tokens + extra_tokens)),
+            }
+        )
+    return red_entries
+
+
+def filter_and_annotate_recipes(
+    recipes: List[Dict[str, Any]],
+    ampel_items: List[Dict[str, Any]],
+    current_phase: Optional[str] = None,
+    hide_red_conflicts: bool = False,
+) -> List[Dict[str, Any]]:
+    """Gleicht Rezepte gegen rote Ampel-Eintraege ab und markiert passende Zyklusphasen."""
+    red_entries = _extract_red_ampel_keywords(ampel_items)
+    norm_phase = str(current_phase or "").strip().lower()
+    annotated: List[Dict[str, Any]] = []
+
+    for recipe in recipes or []:
+        if not isinstance(recipe, dict):
+            continue
+        searchable_parts = [
+            str(recipe.get("title") or "").lower(),
+            str(recipe.get("notes") or "").lower(),
+            " ".join(str(x).lower() for x in (recipe.get("ingredients") or [])),
+            " ".join(str(x).lower() for x in (recipe.get("trigger_tags") or [])),
+        ]
+        haystack = " ".join(searchable_parts)
+
+        conflicts: List[str] = []
+        for red in red_entries:
+            if any(kw in haystack for kw in red["keywords"]):
+                conflicts.append(red["name"])
+
+        ampel_status = "red_conflict" if conflicts else "compatible"
+        if hide_red_conflicts and ampel_status == "red_conflict":
+            continue
+
+        phases = [str(p).strip().lower() for p in (recipe.get("cycle_phases") or [])]
+        phase_match = (not norm_phase) or ("all" in phases) or (norm_phase in phases)
+
+        row = dict(recipe)
+        row["ampel_status"] = ampel_status
+        row["conflicting_ampel_items"] = conflicts
+        row["phase_match"] = phase_match
+        annotated.append(row)
+
+    annotated.sort(
+        key=lambda r: (
+            0 if r["ampel_status"] == "compatible" else 1,
+            0 if r["phase_match"] else 1,
+            -(_safe_int(r.get("protein_g"), 0) if r.get("protein_g") is not None else 0),
+            str(r.get("title") or ""),
+        )
+    )
+    return annotated
+
+
+def recommend_phase_training(
+    sessions: List[Dict[str, Any]],
+    cycle_stats: Dict[str, Any],
+    latest_log: Optional[Dict[str, Any]] = None,
+    pacing_summary: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Waehlt Low-Impact/Lagree-Sessions passend zur Zyklusphase inkl. automatischem Pacing-Schutz."""
+    current_phase = str((cycle_stats or {}).get("current_phase") or "follicular").strip().lower()
+    pain = _safe_float((latest_log or {}).get("pain_score"), 0.0)
+    infl = _safe_float((latest_log or {}).get("inflammation_score"), 0.0)
+    energy = _safe_float((latest_log or {}).get("energy_score"), 6.0) if latest_log else 6.0
+
+    safety_downgrade = pain >= 7.0 or infl >= 7.0 or energy <= 4.0
+    target_phase = "flare_restorative" if safety_downgrade else current_phase
+
+    all_sessions = [dict(s) for s in (sessions or []) if isinstance(s, dict)]
+    primary = [
+        s
+        for s in all_sessions
+        if str(s.get("phase") or "").strip().lower() == target_phase
+    ]
+    if not primary and safety_downgrade:
+        primary = [
+            s
+            for s in all_sessions
+            if str(s.get("intensity") or "").strip().lower() == "restorative"
+        ]
+    if not primary:
+        primary = all_sessions[:2]
+
+    if safety_downgrade:
+        reason = (
+            "Sanfter Pacing-Modus aktiv: Auf Basis deiner aktuellen Schmerz-, Entzündungs- "
+            "oder Energiewerte stehen heute ruhige, entlastende Restorative-Einheiten im Vordergrund."
+        )
+    elif pacing_summary and pacing_summary.get("has_pattern") and _safe_float(pacing_summary.get("pain_delta")) >= 1.5:
+        reason = (
+            f"Angepasst an {PHASE_LABELS_DE.get(current_phase, current_phase)}: "
+            "Dein Pacing-Spiegel zeigt sensiblere Folgetage nach hoher Belastung. Fokus auf kontrolliertes Low-Impact."
+        )
+    else:
+        reason = (
+            f"Passend zur aktuellen Phase ({PHASE_LABELS_DE.get(current_phase, current_phase)}): "
+            "Gelenkschonende Low-Impact- und Lagree-inspirierte Bewegung im eigenen Tempo."
+        )
+
+    return {
+        "current_phase": current_phase,
+        "target_phase": target_phase,
+        "safety_downgrade": safety_downgrade,
+        "reason": reason,
+        "recommended_sessions": primary,
+        "all_sessions": all_sessions,
     }

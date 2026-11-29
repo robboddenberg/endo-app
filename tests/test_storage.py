@@ -86,3 +86,31 @@ def test_storage_corrupted_file_protection(tmp_path: Path) -> None:
     data_file.write_text("   ", encoding="utf-8")
     with pytest.raises(StorageCorruptedError):
         engine.load()
+
+
+def test_storage_gutsy_circle_migration_and_language_validation(tmp_path: Path) -> None:
+    """Prueft Rueckwaertskompatibilitaet fuer neue Collections und Language-Validierung."""
+    data_file = tmp_path / "data.json"
+    engine = StorageEngine(data_file)
+
+    # Alter Legacy-Datensatz ohne knowledge_cards, training_sessions und ohne settings.language
+    legacy_raw = {
+        "schema_version": "1.0.0",
+        "daily_logs": [{"id": "log_2026-10-01", "date": "2026-10-01"}],
+        "settings": {"theme_mode": "dark", "cycle_average_length": 29},
+    }
+    normalized = engine.normalize_state(legacy_raw)
+    assert normalized["knowledge_cards"] == []
+    assert normalized["training_sessions"] == []
+    assert normalized["settings"]["language"] == "en"
+    assert normalized["settings"]["cycle_average_length"] == 29
+
+    # Ungueltige Sprache wird strikt abgewiesen
+    with pytest.raises(ValueError):
+        engine.normalize_state({"settings": {"language": "fr"}})
+
+    for valid_lang in ("en", "de", "it"):
+        normalized["settings"]["language"] = valid_lang
+        saved = engine.save(normalized)
+        assert saved["settings"]["language"] == valid_lang
+

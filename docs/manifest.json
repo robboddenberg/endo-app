@@ -1,13 +1,13 @@
 {
-  "name": "Endo-App Selbsthilfe & Tracking",
-  "short_name": "Endo-App",
-  "description": "Persoenlicher Single-User Selbsthilfe- und Tracking-Begleiter bei Endometriose (Hilfe zur Selbsthilfe).",
+  "name": "Gutsy Circle (Endo-App) Selbsthilfe & Zyklustracking",
+  "short_name": "Gutsy Circle",
+  "description": "Your body takes notes. So do you. Persoenlicher Selbsthilfe-Begleiter fuer Zyklus, Verdauung, Schlaf, Low-Impact Training und geprueftes Wissen.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F5F1E8",
-  "theme_color": "#F5F1E8",
+  "theme_color": "#4A1F33",
   "icons": [
     {
       "src": "./icon-192.png",

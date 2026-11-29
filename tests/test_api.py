@@ -293,6 +293,170 @@ def test_security_url_validation_settings_and_recipes(tmp_path: Path) -> None:
         corr = client.get("/api/analysis/correlations").json()
         assert "measure_effectiveness" in corr
         assert "pacing_summary" in corr
+        assert "neutral_alternatives" in corr
+        assert "contextual_knowledge" in corr
+        assert "training_recommendation" in corr
     finally:
         app.state.storage = None
+
+
+def test_knowledge_hub_cms_security_and_question_adoption(tmp_path: Path) -> None:
+    """Prueft Knowledge-Hub Filter, URL-XSS-Schutz, Batch-Import und idempotente Arztfrage."""
+    client, _ = _create_isolated_client(tmp_path)
+    try:
+        demo = generate_initial_data(reference_date=date(2026, 11, 23))
+        assert client.post("/api/import?if_revision=0", json=demo).status_code == 200
+
+        # 1. Contextual & Category Filtering
+        kh_resp = client.get("/api/knowledge?contextual=true&category=labs")
+        assert kh_resp.status_code == 200
+        kh_data = kh_resp.json()
+        assert len(kh_data["items"]) >= 1
+        assert len(kh_data["contextual_items"]) >= 1
+
+        # 2. Unsichere javascript:-Quelle blockieren
+        bad_card = client.post(
+            "/api/knowledge",
+            json={
+                "category": "labs",
+                "title": "Bad Card",
+                "summary": "Unsichere Quelle",
+                "source_label": "XSS",
+                "source_url": "javascript:alert(1)",
+            },
+        )
+        assert bad_card.status_code == 422
+
+        # 3. CMS Batch Import
+        imp_resp = client.post(
+            "/api/knowledge/import",
+            json={
+                "cards": [
+                    {
+                        "id": "kc_cms_new",
+                        "category": "gut",
+                        "title": "Warmes Fruehstueck",
+                        "summary": "Neutrale Alltagsbeobachtung zu warmer Kost.",
+                        "doctor_question_prompt": "Koennten warme Mahlzeiten meine Beschwerden beeinflussen?",
+                        "source_label": "PubMed Demo 2025",
+                        "source_url": "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+                        "version": "1.0.0",
+                        "last_reviewed_at": "2026-11-29",
+                    }
+                ]
+            },
+        )
+        assert imp_resp.status_code == 200
+        assert imp_resp.json()["imported"] == 1
+
+        # 4. 1-Tap Arztfrage Uebernahme ist idempotent
+        adopt_1 = client.post("/api/knowledge/kc_cms_new/adopt-question")
+        assert adopt_1.status_code == 200
+        assert adopt_1.json()["already_exists"] is False
+        q_count_1 = len(client.get("/api/export").json()["doctor_questions"])
+
+        adopt_2 = client.post("/api/knowledge/kc_cms_new/adopt-question")
+        assert adopt_2.status_code == 200
+        assert adopt_2.json()["already_exists"] is True
+        q_count_2 = len(client.get("/api/export").json()["doctor_questions"])
+        assert q_count_2 == q_count_1
+    finally:
+        app.state.storage = None
+
+
+def test_training_adaptive_recipes_and_language_settings(tmp_path: Path) -> None:
+    """Prueft Trainings-Endpunkt, Adaptive Protein-Kueche gegen rote Ampel und EN/DE/IT Settings."""
+    client, _ = _create_isolated_client(tmp_path)
+    try:
+        demo = generate_initial_data(reference_date=date(2026, 11, 23))
+        assert client.post("/api/import?if_revision=0", json=demo).status_code == 200
+
+        tr_get = client.get("/api/training")
+        assert tr_get.status_code == 200
+        assert len(tr_get.json()["items"]) >= 5
+        assert "recommendation" in tr_get.json()
+
+        tr_post = client.post(
+            "/api/training",
+            json={
+                "title": "Sanfter Becken-Flow",
+                "phase": "menstruation",
+                "style": "restorative",
+                "intensity": "restorative",
+                "duration_min": 15,
+            },
+        )
+        assert tr_post.status_code == 200
+        tr_id = tr_post.json()["item"]["id"]
+        assert client.delete(f"/api/training/{tr_id}").status_code == 200
+
+        # Rote Ampel + konfliktreiches Rezept
+        assert client.post(
+            "/api/ampel",
+            json={"category": "nutrition", "name": "Kaffee", "status": "red", "notes": "Trigger"},
+        ).status_code == 200
+        assert client.post(
+            "/api/recipes",
+            json={
+                "title": "Espresso-Shake",
+                "prep_minutes": 4,
+                "protein_g": 20,
+                "ingredients": ["Kaffee", "Haferdrink"],
+                "trigger_tags": ["kaffee"],
+            },
+        ).status_code == 200
+
+        rec_adaptive = client.get("/api/recipes?adaptive=true").json()
+        espresso = next(r for r in rec_adaptive["items"] if r["title"] == "Espresso-Shake")
+        assert espresso["ampel_status"] == "red_conflict"
+
+        rec_filtered = client.get("/api/recipes?adaptive=true&hide_red_conflicts=true").json()
+        assert all(r["title"] != "Espresso-Shake" for r in rec_filtered["items"])
+
+        # Sprache EN / DE / IT + ungueltige Sprache
+        assert client.put("/api/settings", json={"language": "de"}).status_code == 200
+        assert client.put("/api/settings", json={"language": "it"}).status_code == 200
+        assert client.put("/api/settings", json={"language": "fr"}).status_code == 422
+    finally:
+        app.state.storage = None
+
+
+def test_gutsy_circle_branding_i18n_and_root_sync(tmp_path: Path) -> None:
+    """Prueft Gutsy Circle Prototyp, Website-Konzept, i18n, SW Cache-Version und Root-Paritaet."""
+    client, _ = _create_isolated_client(tmp_path)
+    try:
+        root_dir = Path(__file__).resolve().parent.parent
+        docs_dir = root_dir / "docs"
+
+        comm_resp = client.get("/community.html")
+        assert comm_resp.status_code == 200
+        assert "Your body takes notes. So do you." in comm_resp.text
+        assert "Inside The Circle" in comm_resp.text
+        assert "Anti-Diagnosis" in comm_resp.text
+        assert "Hilfe zur Selbsthilfe" in comm_resp.text
+
+        assert (docs_dir / "GUTSY-CIRCLE-WEBSITE-KONZEPT.md").exists()
+        assert (docs_dir / "js" / "i18n.js").exists()
+
+        sw_text = (docs_dir / "sw.js").read_text(encoding="utf-8")
+        assert "gutsy-circle-pwa-v4" in sw_text
+
+        for rel in (
+            "index.html",
+            "handbuch.html",
+            "community.html",
+            "manifest.json",
+            "icon.svg",
+            "sw.js",
+            "css/style.css",
+            "js/i18n.js",
+            "js/app.js",
+            "js/db.js",
+            "js/logic_client.js",
+            "js/components/charts.js",
+        ):
+            assert (docs_dir / rel).read_bytes() == (root_dir / rel).read_bytes(), f"Root-Kopie asynchron: {rel}"
+    finally:
+        app.state.storage = None
+
 

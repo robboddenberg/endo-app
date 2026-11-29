@@ -1,15 +1,17 @@
-/* Service Worker fuer Offline-First PWA Betrieb (Endo-App) */
-const CACHE_NAME = "endo-app-pwa-v3";
+/* Service Worker fuer Offline-First PWA Betrieb (Gutsy Circle / Endo-App) */
+const CACHE_NAME = "gutsy-circle-pwa-v4";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./handbuch.html",
+  "./community.html",
   "./manifest.json",
   "./icon.svg",
   "./apple-touch-icon.png",
   "./icon-192.png",
   "./icon-512.png",
   "./css/style.css",
+  "./js/i18n.js",
   "./js/db.js",
   "./js/logic_client.js",
   "./js/components/charts.js",

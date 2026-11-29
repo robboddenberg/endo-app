@@ -31,7 +31,11 @@ LIST_COLLECTIONS = (
     "studies",
     "appointment_profiles",
     "flare_recipes",
+    "knowledge_cards",
+    "training_sessions",
 )
+
+SUPPORTED_LANGUAGES = ("en", "de", "it")
 
 
 def utc_now_iso() -> str:
@@ -84,6 +88,7 @@ class StorageEngine:
                 "pin_enabled": False,
                 "cycle_average_length": 28,
                 "theme_mode": "light",
+                "language": "en",
                 "custom_fields": [],
                 "study_radar": {
                     "topic_clusters": list(DEFAULT_TOPIC_CLUSTERS),
@@ -100,6 +105,8 @@ class StorageEngine:
             "studies": [],
             "appointment_profiles": [],
             "flare_recipes": [],
+            "knowledge_cards": [],
+            "training_sessions": [],
         }
 
     @classmethod
@@ -141,6 +148,11 @@ class StorageEngine:
             if isinstance(raw_cycle_len, bool) or parsed_cycle_len < 15 or parsed_cycle_len > 60:
                 raise ValueError("cycle_average_length muss zwischen 15 und 60 liegen.")
             merged_settings["cycle_average_length"] = parsed_cycle_len
+
+            raw_lang = str(merged_settings.get("language") or "en").strip().lower()
+            if raw_lang not in SUPPORTED_LANGUAGES:
+                raise ValueError("language muss 'en', 'de' oder 'it' sein.")
+            merged_settings["language"] = raw_lang
             normalized["settings"] = merged_settings
 
         for col in LIST_COLLECTIONS:

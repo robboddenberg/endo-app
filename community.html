@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F5F1E8" />
+  <title>Gutsy Circle | Your body takes notes. So do you.</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <style>
+    /* Editorial Website Extensions built strictly on Gutsy Circle CSS tokens */
+    .web-main {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 20px 16px 64px 16px;
+    }
+
+    .web-hero {
+      background: linear-gradient(155deg, var(--bg-card) 0%, var(--fig-rose-soft) 100%);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 28px 24px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow-card);
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+      gap: 24px;
+      align-items: center;
+    }
+
+    [data-theme="dark"] .web-hero {
+      background: linear-gradient(155deg, var(--bg-card) 0%, #312028 100%);
+    }
+
+    .web-hero h1 {
+      font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+      line-height: 1.12;
+      color: var(--brand-plum);
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .web-hero-lead {
+      font-size: 0.98rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .web-hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hero-fig-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 18px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: var(--shadow-subtle);
+    }
+
+    .web-section {
+      margin-bottom: 26px;
+    }
+
+    .web-section-head {
+      margin-bottom: 12px;
+    }
+
+    .web-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .web-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .audience-card {
+      text-align: left;
+      cursor: pointer;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: var(--radius-card);
+      padding: 16px;
+      transition: border-color 0.15s ease, transform 0.1s ease, background 0.15s ease;
+    }
+
+    .audience-card:hover {
+      border-color: var(--primary-accent);
+    }
+
+    .audience-card.selected {
+      border: 2px solid var(--primary-accent);
+      background: var(--primary-accent-light);
+    }
+
+    .circle-room-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .circle-post {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: var(--radius-card);
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .circle-post-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .reaction-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .reaction-btn {
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-card);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .reaction-btn.active {
+      background: var(--primary-accent-light);
+      border-color: var(--primary-accent);
+      color: var(--primary-accent-text);
+    }
+
+    .calm-collapsed-banner {
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-strong);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nudge-box {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--honey-soft);
+      border-left: 4px solid var(--honey-gold);
+      color: var(--honey-ink);
+      font-size: 0.84rem;
+      display: none;
+    }
+
+    .nudge-box.visible {
+      display: block;
+    }
+
+    /* CSS Physical Journal Mockup */
+    .journal-mockup-wrap {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .journal-book {
+      width: 158px;
+      height: 210px;
+      border-radius: 6px 14px 14px 6px;
+      background: linear-gradient(135deg, #4A1F33 0%, #341322 100%);
+      border-left: 10px solid #2A0E1B;
+      box-shadow: 0 12px 24px -6px rgba(74, 31, 51, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      color: #F5F1E8;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+
+    .swatch-card {
+      border: 1px solid var(--border-card);
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      overflow: hidden;
+      cursor: pointer;
+      text-align: left;
+      min-height: 44px;
+    }
+
+    .swatch-color {
+      height: 54px;
+      width: 100%;
+    }
+
+    .swatch-meta {
+      padding: 8px 10px;
+      font-size: 0.76rem;
+    }
+
+    .say-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      margin-top: 8px;
+    }
+
+    .say-table th,
+    .say-table td {
+      border: 1px solid var(--border-card);
+      padding: 9px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .say-table th {
+      background: var(--bg-subtle);
+      font-weight: 700;
+    }
+
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .web-hero {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      .top-bar,
+      .web-hero-actions,
+      .reaction-bar,
+      #btn-demo-post,
+      #web-toast,
+      .calm-collapsed-banner button {
+        display: none !important;
+      }
+
+      body {
+        background: #FFFFFF !important;
+        color: #1F1B18 !important;
+      }
+
+      .web-main {
+        max-width: 100%;
+        padding: 0;
+      }
+
+      .card,
+      .web-hero,
+      .hero-fig-card {
+        background: #FFFFFF !important;
+        border: 1px solid #C9BFAE !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Navigation Header -->
+  <header class="top-bar">
+    <div class="top-bar-inner" style="max-width:1020px;">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true" style="padding:3px;border-radius:11px;">
+          <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+            <path d="M32 13 C28 5, 38 3, 42 9 C45 13, 38 17, 32 13 Z" fill="#3B5842"/>
+            <path d="M32 13 C25 19, 15 28, 15 41 C15 51, 22 57, 32 57 C42 57, 49 51, 49 41 C49 28, 39 19, 32 13 Z" fill="#4A1F33"/>
+            <path d="M32 19 C27 23, 20 30, 20 40 C20 48, 25 53, 32 53 C39 53, 44 48, 44 40 C44 30, 37 23, 32 19 Z" fill="#F7EAEB"/>
+            <ellipse cx="32" cy="40" rx="9" ry="10" fill="#8F262E" opacity="0.88"/>
+            <circle cx="30" cy="37" r="1.4" fill="#D49535"/>
+            <circle cx="35" cy="40" r="1.4" fill="#FCFBF7"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-title">Gutsy Circle</div>
+          <div class="brand-subtitle">Community &amp; Website Concept</div>
+        </div>
+      </div>
+
+      <div class="top-actions" style="flex-wrap:wrap;">
+        <div class="lang-switcher" role="group" aria-label="Language switcher">
+          <button type="button" class="lang-btn active" data-web-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-web-lang="de" aria-pressed="false">DE</button>
+          <button type="button" class="lang-btn" data-web-lang="it" aria-pressed="false">IT</button>
+        </div>
+        <button type="button" id="btn-web-calm" class="btn btn-sm btn-ghost" aria-pressed="false">Calm Mode</button>
+        <button type="button" id="btn-web-theme" class="btn btn-sm btn-ghost">Night</button>
+        <button type="button" id="btn-web-print" class="btn btn-sm btn-ghost">Save PDF</button>
+        <a href="./index.html" class="btn btn-sm btn-primary" id="link-open-pwa">Open Live App</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="web-main">
+    <!-- 1. HERO -->
+    <section class="web-hero" aria-labelledby="hero-headline">
+      <div>
+        <div class="section-label" data-w="hero_kicker">Gut-Forward Self-Observation &amp; Calm Community</div>
+        <h1 id="hero-headline">Your body takes notes. So do you.</h1>
+        <p class="web-hero-lead" data-w="hero_lead">
+          A gentle space that treats your gut, cycle, sleep, and strength with equal curiosity. Track patterns in 30 seconds a day, read source-checked facts without panic, and step into a moderated circle where no one diagnoses anyone.
+        </p>
+        <div class="web-hero-actions">
+          <a href="#the-circle-section" class="btn btn-primary" data-w="cta_circle">Explore The Circle</a>
+          <a href="#knowledge-preview" class="btn btn-ghost" data-w="cta_knowledge">Read Source-Checked Cards</a>
+          <a href="./index.html" class="btn btn-ghost" data-w="cta_app">Open Gutsy Circle App</a>
+        </div>
+      </div>
+
+      <aside class="hero-fig-card" aria-label="Brand Emblem Overview">
+        <svg viewBox="0 0 128 128" width="94" height="94" aria-hidden="true" style="margin-bottom:10px;">
+          <rect width="128" height="128" rx="28" fill="#F5F1E8" stroke="#DFD7C8" stroke-width="3"/>
+          <path d="M64 31 C56 17, 74 13, 81 23 C87 30, 74 37, 64 31 Z" fill="#3B5842"/>
+          <path d="M64 31 C53 40, 35 55, 35 76 C35 94, 48 106, 64 106 C80 106, 93 94, 93 76 C93 55, 75 40, 64 31 Z" fill="#4A1F33"/>
+          <path d="M64 39 C56 46, 42 58, 42 75 C42 89, 52 99, 64 99 C76 99, 86 89, 86 75 C86 58, 72 46, 64 39 Z" fill="#F7EAEB"/>
+          <ellipse cx="64" cy="75" rx="16" ry="18" fill="#8F262E" opacity="0.88"/>
+          <circle cx="59" cy="68" r="2.2" fill="#D49535"/>
+          <circle cx="69" cy="68" r="2.2" fill="#D49535"/>
+          <circle cx="64" cy="75" r="2.4" fill="#FCFBF7"/>
+          <circle cx="58" cy="80" r="2.1" fill="#D49535"/>
+        </svg>
+        <div style="font-weight:700;font-size:0.98rem;" data-w="fig_card_title">Hilfe zur Selbsthilfe</div>
+        <p class="card-subtitle" style="margin-top:4px;" data-w="fig_card_sub">
+          Listening instead of healing promises. Verified sources, local data sovereignty, EN / DE / IT.
+        </p>
+      </aside>
+    </section>
+
+    <!-- 2. TARGET AUDIENCE PATHS -->
+    <section class="web-section" aria-labelledby="audience-heading">
+      <div class="web-section-head">
+        <div class="section-label" data-w="aud_kicker">Four Everyday Entry Points</div>
+        <h2 id="audience-heading" class="card-title" style="font-size:1.25rem;" data-w="aud_title">Who Gutsy Circle Is Built For</h2>
+      </div>
+      <div class="web-grid-4" id="audience-cards-grid"></div>
+      <div id="audience-detail-box" class="impulse-box" style="margin-top:12px;"></div>
+    </section>
+
+    <!-- 3. INTERACTIVE KNOWLEDGE HUB PREVIEW -->
+    <section id="knowledge-preview" class="web-section" aria-labelledby="knowledge-heading">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label" data-w="know_kicker">Verified Bite-Sized Facts</div>
+            <h2 id="knowledge-heading" class="card-title" style="font-size:1.22rem;" data-w="know_title">Knowledge Hub Preview (Expandable Sources)</h2>
+            <p class="card-subtitle" data-w="know_sub">Every fact card links directly to peer-reviewed literature or international guidelines and offers one neutral question for your doctor visit.</p>
+          </div>
+          <a href="./index.html" class="btn btn-sm btn-ghost">Open Full Hub in App &rarr;</a>
+        </div>
+        <div id="web-knowledge-cards" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- 4. INSIDE THE CIRCLE (ANTI-FEAR COMMUNITY PROTOTYPE) -->
+    <section id="the-circle-section" class="web-section" aria-labelledby="circle-heading">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label" data-w="circle_kicker">Peer Support Without Panic</div>
+            <h2 id="circle-heading" class="card-title" style="font-size:1.22rem;" data-w="circle_title">Inside The Circle: Interactive Community Prototype</h2>
+            <p class="card-subtitle" data-w="circle_sub">Five calm topic rooms, strict separation between source-checked knowledge and N=1 stories, Calm Mode filtering, and an anti-diagnosis nudge.</p>
+          </div>
+        </div>
+
+        <div id="circle-rooms-bar" class="circle-room-tabs" role="tablist" aria-label="Circle rooms"></div>
+
+        <div id="circle-posts-feed"></div>
+
+        <!-- Live Anti-Diagnosis Pre-Post Nudge Simulator -->
+        <div class="card-subtle" style="margin-top:16px;">
+          <div class="section-label" data-w="nudge_demo_kicker">Live Anti-Diagnosis &amp; Moderation Nudge Demo</div>
+          <label class="form-label" for="circle-composer-input" data-w="nudge_demo_label">
+            Try typing a peer reply (test phrases like "you definitely have", "du hast bestimmt", "nimm unbedingt", "200 mg", or "cure"):
+          </label>
+          <textarea id="circle-composer-input" class="textarea" rows="3" placeholder="Example: With me, ginger tea and warm oats helped on day 2..."></textarea>
+          <div id="circle-nudge-alert" class="nudge-box" role="status" aria-live="polite">
+            <strong>Gentle Peer Boundary Reminder:</strong> To keep The Circle safe and legally clear, please phrase reflections in the first person ("I noticed for myself...") instead of suggesting diagnoses, cures, or specific dosages.
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
+            <span class="card-subtitle">Auto-tagged as: <strong>Personal Experience (N=1)</strong></span>
+            <button type="button" id="btn-demo-post" class="btn btn-sm btn-primary">Preview Safe Draft</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. DIGITAL + ANALOG ECOSYSTEM -->
+    <section class="web-section" aria-labelledby="ecosystem-heading">
+      <div class="web-grid-2">
+        <article class="card">
+          <div class="section-label">Digital Companion</div>
+          <h2 id="ecosystem-heading" class="card-title">Gutsy Circle PWA (Offline-First)</h2>
+          <p class="card-subtitle" style="margin:6px 0 12px 0;">
+            Track gut, cycle, sleep, mood, adaptive protein dishes, and cycle-matched Low-Impact / Lagree movement directly on your phone. Export a 1-click Doctor Dossier PDF whenever an appointment approaches.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="./index.html" class="btn btn-primary btn-sm">Launch App Now</a>
+            <a href="./handbuch.html" class="btn btn-ghost btn-sm">Read App Manual</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="section-label">Analog &amp; Rituals (HCVO-Safe)</div>
+          <h2 class="card-title">Hardcover Journal, Tea &amp; Loungewear</h2>
+          <div class="journal-mockup-wrap" style="margin-top:10px;">
+            <div class="journal-book" aria-label="Gutsy Hardcover Journal mockup">
+              <div style="font-size:0.65rem;letter-spacing:0.12em;text-transform:uppercase;color:#E2B2B7;margin-bottom:10px;">Gutsy Circle</div>
+              <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true" style="margin-bottom:8px;">
+                <path d="M32 13 C28 5, 38 3, 42 9 C45 13, 38 17, 32 13 Z" fill="#8FBC9C"/>
+                <path d="M32 13 C25 19, 15 28, 15 41 C15 51, 22 57, 32 57 C42 57, 49 51, 49 41 C49 28, 39 19, 32 13 Z" fill="#F5F1E8"/>
+                <ellipse cx="32" cy="40" rx="10" ry="11" fill="#8F262E"/>
+              </svg>
+              <div style="font-size:0.78rem;font-weight:700;">The 90-Day Journal</div>
+              <div style="font-size:0.62rem;color:#DFD7C8;margin-top:4px;">Body notes &amp; reflections</div>
+            </div>
+            <div style="flex:1;min-width:190px;">
+              <p class="card-subtitle" style="margin-bottom:8px;">
+                90-day lay-flat linen notebook paired with mild fennel-camomile herbal tea blends and unbleached organic cotton loungewear.
+              </p>
+              <span class="badge badge-green">Pure sensory blends (Zero HCVO healing claims)</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. 4-SILO PRIVACY & MDR BOUNDARY -->
+    <section class="web-section" aria-labelledby="privacy-heading">
+      <div class="card">
+        <div class="section-label">Trust, GDPR Art. 9 &amp; CH-nDSG</div>
+        <h2 id="privacy-heading" class="card-title" style="margin-bottom:12px;">Four-Silo Data Separation Architecture</h2>
+        <div class="web-grid-4">
+          <div class="card-subtle">
+            <div class="list-row-title">Silo 1: Tracking PWA</div>
+            <p class="list-row-meta" style="margin-top:4px;">Local IndexedDB + PBKDF2 PIN option. Health logs never touch community servers.</p>
+          </div>
+          <div class="card-subtle">
+            <div class="list-row-title">Silo 2: Editorial Site</div>
+            <p class="list-row-meta" style="margin-top:4px;">Static assets only. Zero third-party ad pixels, zero tracking cookies, zero font CDNs.</p>
+          </div>
+          <div class="card-subtle">
+            <div class="list-row-title">Silo 3: The Circle</div>
+            <p class="list-row-meta" style="margin-top:4px;">EU-hosted pseudonymous rooms with explicit GDPR Art. 9 opt-in and one-click erasure.</p>
+          </div>
+          <div class="card-subtle">
+            <div class="list-row-title">Silo 4: Objects &amp; Shop</div>
+            <p class="list-row-meta" style="margin-top:4px;">Orders separated completely from health logs. Purely descriptive copy (MDR / HCVO safe).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. CARLOTTA BRAND BOARD -->
+    <section class="web-section" aria-labelledby="brand-heading">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Brand Board for Web, App, Journal &amp; Merch</div>
+            <h2 id="brand-heading" class="card-title">Gutsy Circle Color &amp; Copy Guidelines</h2>
+            <p class="card-subtitle">Tap any color tile to copy its Hex code for Figma, print layouts, or packaging specs.</p>
+          </div>
+        </div>
+
+        <div id="brand-swatch-grid" class="swatch-grid"></div>
+
+        <h3 class="section-label" style="margin-top:18px;">Voice Guardrails: Say vs. Never-Say</h3>
+        <table class="say-table">
+          <thead>
+            <tr>
+              <th>Say (Empowering &amp; Observational)</th>
+              <th>Never-Say (Blocked by Compliance)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>"Patterns suggest a correlation in your notes (+24h)."</td>
+              <td>"You have an intolerance / endometriosis diagnosis."</td>
+            </tr>
+            <tr>
+              <td>"Warm ginger oats: gentle evening option with 26 g protein."</td>
+              <td>"Heals gut inflammation and cures Endo Belly."</td>
+            </tr>
+            <tr>
+              <td>"Take this question from WHO 2020 to your next blood check."</td>
+              <td>"You must take X mg iron supplementation right away."</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 8. SITEMAP (EN / DE / IT) & 3-PHASE LAUNCH ROADMAP -->
+    <section id="roadmap-section" class="web-section" aria-labelledby="roadmap-heading">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-label" data-w="map_kicker">Information Architecture &amp; Launch Plan</div>
+            <h2 id="roadmap-heading" class="card-title" data-w="map_title">Multilingual Sitemap &amp; 3-Phase Roadmap</h2>
+            <p class="card-subtitle" data-w="map_sub">English leads for pan-European clarity while German and Italian serve DACH and Italy seamlessly.</p>
+          </div>
+        </div>
+
+        <table class="say-table">
+          <thead>
+            <tr>
+              <th>Route</th>
+              <th>Focus</th>
+              <th>Core Module</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/</code></td>
+              <td>Home &amp; Philosophy</td>
+              <td>Claim ("Your body takes notes. So do you."), 4 Target Paths, PWA Launch</td>
+            </tr>
+            <tr>
+              <td><code>/knowledge-hub</code></td>
+              <td>Verified Bite-Sized Facts</td>
+              <td>8 Categories, WHO/ESHRE/Low-FODMAP Sources, Ask Your Doctor Export</td>
+            </tr>
+            <tr>
+              <td><code>/the-circle</code></td>
+              <td>Anti-Fear Community</td>
+              <td>5 Rooms, Source vs N=1 Badges, Calm Mode, Anti-Diagnosis Nudge</td>
+            </tr>
+            <tr>
+              <td><code>/app</code></td>
+              <td>PWA Companion</td>
+              <td>Gut-First Daily Log, Low-Impact/Lagree Training, Protein Kitchen, Doctor PDF</td>
+            </tr>
+            <tr>
+              <td><code>/journal</code></td>
+              <td>Digital + Analog</td>
+              <td>Hardcover 90-Day Journal, Herbal Teas, Loungewear (HCVO-safe)</td>
+            </tr>
+            <tr>
+              <td><code>/privacy-trust</code></td>
+              <td>Data Sovereignty</td>
+              <td>4-Silo Isolation, GDPR Art. 9 Opt-In, CH-nDSG &amp; EU MDR Boundary</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="roadmap-grid">
+          <div class="card-subtle">
+            <span class="badge badge-green">Phase 1 (Ready Now)</span>
+            <div class="list-row-title" style="margin-top:6px;">PWA + Interactive Concept + JSON CMS</div>
+            <p class="list-row-meta" style="margin-top:4px;">Live single-user PWA, doctor PDF export, trilingual EN/DE/IT UI, and shareable website prototype.</p>
+          </div>
+          <div class="card-subtle">
+            <span class="badge badge-accent">Phase 2 (8 to 12 Weeks)</span>
+            <div class="list-row-title" style="margin-top:6px;">Founding Circle &amp; Journal Print #1</div>
+            <p class="list-row-meta" style="margin-top:4px;">Closed EU-hosted beta for 50 to 100 members (GDPR Art. 9 opt-in), signed CMS drops, hardcover print run.</p>
+          </div>
+          <div class="card-subtle">
+            <span class="badge">Phase 3 (Scale EN / DE / IT)</span>
+            <div class="list-row-title" style="margin-top:6px;">European Circle &amp; Analog Drops</div>
+            <p class="list-row-meta" style="margin-top:4px;">Full DE/IT/EN community moderation, Etsy tea &amp; hoodie line, non-clinical care links inside the app.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="compliance-notice">
+      Gutsy Circle Website &amp; Community Concept Prototype | Hilfe zur Selbsthilfe, kein Medizinprodukt (No medical advice, diagnoses, or healing promises).
+    </footer>
+  </main>
+
+  <div id="web-toast" role="status" aria-live="polite" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:90;background:var(--text-main);color:var(--bg-card);padding:10px 18px;border-radius:999px;font-size:0.84rem;font-weight:600;box-shadow:var(--shadow-card);"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      let currentLang = "en";
+      let calmMode = false;
+      let activeRoom = "new";
+      const reactionState = {
+        felt: 14,
+        helpful: 21,
+        saved: 9,
+      };
+      const userReacted = new Set();
+
+      const COPY = {
+        en: {
+          hero_kicker: "Gut-Forward Self-Observation & Calm Community",
+          hero_lead: "A gentle space that treats your gut, cycle, sleep, and strength with equal curiosity. Track patterns in 30 seconds a day, read source-checked facts without panic, and step into a moderated circle where no one diagnoses anyone.",
+          cta_circle: "Explore The Circle",
+          cta_knowledge: "Read Source-Checked Cards",
+          cta_app: "Open Gutsy Circle App",
+          fig_card_title: "Self-Help Without Fear",
+          fig_card_sub: "Listening instead of healing promises. Verified sources, local data sovereignty, EN / DE / IT.",
+          aud_kicker: "Four Everyday Entry Points",
+          aud_title: "Who Gutsy Circle Is Built For",
+          know_kicker: "Verified Bite-Sized Facts",
+          know_title: "Knowledge Hub Preview (Expandable Sources)",
+          know_sub: "Every fact card links directly to peer-reviewed literature or international guidelines and offers one neutral question for your doctor visit.",
+          circle_kicker: "Peer Support Without Panic",
+          circle_title: "Inside The Circle: Interactive Community Prototype",
+          circle_sub: "Five calm topic rooms, strict separation between source-checked knowledge and N=1 stories, Calm Mode filtering, and an anti-diagnosis nudge.",
+          nudge_demo_kicker: "Live Anti-Diagnosis & Moderation Nudge Demo",
+          nudge_demo_label: "Try typing a peer reply (test phrases like 'you definitely have', 'du hast bestimmt', 'nimm unbedingt', '200 mg', or 'cure'):",
+          open_app: "Open Live App",
+          print_pdf: "Save PDF",
+          map_kicker: "Information Architecture & Launch Plan",
+          map_title: "Multilingual Sitemap & 3-Phase Roadmap",
+          map_sub: "English leads for pan-European clarity while German and Italian serve DACH and Italy seamlessly.",
+          calm_on: "Calm Mode: On",
+          calm_off: "Calm Mode",
+          night: "Night",
+          day: "Day",
+        },
+        de: {
+          hero_kicker: "Darm-fokussierte Selbstbeobachtung & ruhige Community",
+          hero_lead: "Ein sicherer Ort, der Verdauung, Zyklus, Schlaf und Kraft gleichwertig ernst nimmt. Notiere Muster in 30 Sekunden pro Tag, lies quellengeprüftes Wissen ohne Panik und tausche dich in einem moderierten Kreis aus, in dem niemand Diagnosen stellt.",
+          cta_circle: "The Circle entdecken",
+          cta_knowledge: "Wissenskarten ansehen",
+          cta_app: "Gutsy Circle App öffnen",
+          fig_card_title: "Hilfe zur Selbsthilfe",
+          fig_card_sub: "Zuhören statt Heilversprechen. Geprüfte Quellen, lokale Datenhoheit, EN / DE / IT.",
+          aud_kicker: "Vier typische Einstiege",
+          aud_title: "Für wen Gutsy Circle gebaut ist",
+          know_kicker: "Geprüfte Fakten in Häppchen",
+          know_title: "Wissens-Hub Vorschau (Quellen aufklappbar)",
+          know_sub: "Jede Karte verlinkt direkt auf Leitlinien oder PubMed und liefert eine sachliche Frage für dein nächstes Arztgespräch.",
+          circle_kicker: "Austausch ohne Panikspirale",
+          circle_title: "Inside The Circle: Interaktiver Community-Prototyp",
+          circle_sub: "Fünf ruhige Themenräume, klare Trennung zwischen Quellen-Wissen und Erfahrungswerten, Calm-Modus sowie Anti-Diagnose-Impuls.",
+          nudge_demo_kicker: "Live-Demo: Anti-Diagnose & Moderations-Impuls",
+          nudge_demo_label: "Teste eine Antwort im Entwurf (z. B. mit 'du hast bestimmt', 'nimm unbedingt', '200 mg' oder 'heilt'):",
+          open_app: "Zur Live-App",
+          print_pdf: "Als PDF",
+          map_kicker: "Informationsarchitektur & Fahrplan",
+          map_title: "Mehrsprachige Sitemap & 3-Phasen-Roadmap",
+          map_sub: "Englisch fuehrt fuer Europa, waehrend Deutsch und Italienisch DACH und Italien direkt abdecken.",
+          calm_on: "Calm-Modus: An",
+          calm_off: "Calm-Modus",
+          night: "Nacht",
+          day: "Tag",
+        },
+        it: {
+          hero_kicker: "Auto-osservazione Intestino-Ciclo & Community Calma",
+          hero_lead: "Uno spazio caldo e chiaro che ascolta intestino, ciclo, sonno e forza. Annota gli schemi in 30 secondi al giorno, consulta schede verificate con fonte e confrontati in un cerchio moderato senza diagnosi.",
+          cta_circle: "Esplora The Circle",
+          cta_knowledge: "Schede Verificate",
+          cta_app: "Apri l'App Live",
+          fig_card_title: "Auto-Aiuto Senza Paura",
+          fig_card_sub: "Ascolto invece di promesse. Fonti verificate, sovranita locale dei dati, EN / DE / IT.",
+          aud_kicker: "Quattro Percorsi Quotidiani",
+          aud_title: "Per Chi e Pensato Gutsy Circle",
+          know_kicker: "Fatti Verificati con Fonte",
+          know_title: "Anteprima Hub Conoscenza",
+          know_sub: "Ogni scheda rimanda a linee guida internazionali e propone una domanda neutra per la visita medica.",
+          circle_kicker: "Confronto Senza Allarmismo",
+          circle_title: "Inside The Circle: Prototipo Interattivo",
+          circle_sub: "Cinque stanze calme, distinzione tra fonti verificate ed esperienze personali, Calm Mode e promemoria anti-diagnosi.",
+          nudge_demo_kicker: "Demo Live: Promemoria Anti-Diagnosi",
+          nudge_demo_label: "Prova a scrivere una risposta (testa frasi come 'you definitely have', 'du hast bestimmt', '200 mg', 'cure'):",
+          open_app: "Apri App Live",
+          print_pdf: "Salva PDF",
+          map_kicker: "Architettura & Piano di Lancio",
+          map_title: "Sitemap Multilingua & Roadmap in 3 Fasi",
+          map_sub: "L'inglese guida l'apertura europea mentre italiano e tedesco servono Italia e area DACH.",
+          calm_on: "Calm Mode: On",
+          calm_off: "Calm Mode",
+          night: "Notte",
+          day: "Giorno",
+        },
+      };
+
+      const AUDIENCES = [
+        {
+          id: "navigating",
+          tag: "New & Navigating",
+          title: "Seeking Clarity Before Appointments",
+          summary: "Tired of trying to reconstruct 3 months of bloating and pain from memory inside a 10-minute consult.",
+          appLink: "Best Match: Tab 1 (30s Log) + Tab 3 (Doctor Dossier PDF)",
+        },
+        {
+          id: "gut",
+          tag: "Gut-Focused",
+          title: "Unpredictable Bloating & Coffee Signals",
+          summary: "Wondering whether coffee, gluten, stress, or cycle phase shifts your digestion 24 to 48 hours later.",
+          appLink: "Best Match: Tab 2 (Delay Detective & Neutral Observation Alternatives)",
+        },
+        {
+          id: "active",
+          tag: "Low-Impact & Lagree",
+          title: "Training in Sync Instead of Burning Out",
+          summary: "Love controlled slow-burn strength, yet need permission and options to downgrade smoothly on heavy days.",
+          appLink: "Best Match: Tab 2 (Cycle-Adapted Training + Restorative Override)",
+        },
+        {
+          id: "circle",
+          tag: "Quiet Peer Space",
+          title: "Exchange Without Catastrophizing",
+          summary: "Want thoughtful peers sharing grounded everyday rituals without scary worst-case rabbit holes.",
+          appLink: "Best Match: The Circle Rooms + Verified Knowledge Hub",
+        },
+      ];
+
+      const KNOWLEDGE_CARDS = [
+        {
+          cat: "Lab Values",
+          title: "Ferritin & Inflammation Markers Together (WHO 2020)",
+          summary: "Ferritin acts as an acute-phase protein during systemic inflammation. WHO notes a ferritin threshold under 70 ug/L can still coexist with depleted iron stores when inflammatory markers like CRP are elevated.",
+          sourceLabel: "WHO Guideline: Use of ferritin concentrations to assess iron status (2020)",
+          sourceUrl: "https://www.who.int/publications/i/item/9789240000124",
+          doctorPrompt: "Could we assess my latest Ferritin together with CRP during our next blood check?",
+        },
+        {
+          cat: "Doctor Visit",
+          title: "Why Imaging & Symptom Severity Do Not Always Match (ESHRE 2022)",
+          summary: "ESHRE documents an average 7 to 10 year gap to diagnosis and notes that perceived pain intensity does not correlate linearly with visible lesion stage on ultrasound or imaging.",
+          sourceLabel: "ESHRE Guideline: Endometriosis (Becker CM et al., Hum Reprod Open 2022)",
+          sourceUrl: "https://doi.org/10.1093/hropen/hoac009",
+          doctorPrompt: "Here is my 90-day cyclical symptom summary; which diagnostic clarifications make sense given my pattern?",
+        },
+        {
+          cat: "Gut & Nutrition",
+          title: "Low-FODMAP Patterns & Cyclical Bloating (Moore et al., 2017)",
+          summary: "In an observational study, structured reduction of fermentable short-chain carbohydrates coincided with improved gut symptom comfort in participants reporting both endometriosis and IBS-like bloating.",
+          sourceLabel: "Moore JS et al., Aust N Z J Obstet Gynaecol (2017) | PubMed 28303579",
+          sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/28303579/",
+          doctorPrompt: "Would a structured 2 to 4 week gentle-gut observation log help distinguish cycle vs food triggers?",
+        },
+      ];
+
+      const CIRCLE_ROOMS = [
+        {
+          id: "new",
+          label: "New & Navigating",
+          posts: [
+            {
+              badge: "Source-Checked",
+              badgeCls: "badge-green",
+              author: "Editorial Circle | Guided Prompt",
+              title: "How to bring 60 days of notes into a calm 10-minute specialist appointment",
+              body: "Lead with three facts: average high-pain days per month, gut/bloating timing around your cycle, and 3 prioritized questions on one page.",
+              sensitive: false,
+            },
+            {
+              badge: "Personal Experience (N=1)",
+              badgeCls: "badge",
+              author: "Maren K. | Member",
+              title: "What changed when I started logging digestion intensity next to sleep hours",
+              body: "Looking back over two cycles showed my abdominal pressure always spiked 24 hours after short 5-hour nights rather than random lunches.",
+              sensitive: false,
+            },
+          ],
+        },
+        {
+          id: "gut",
+          label: "Gut & Food Lab",
+          posts: [
+            {
+              badge: "Personal Experience (N=1)",
+              badgeCls: "badge",
+              author: "Sofia R. | Member",
+              title: "Warm breakfast oats + switching afternoon espresso to roasted chicory or matcha",
+              body: "No strict rules on weekends, just a 14-day personal observation experiment to see how my afternoon stomach reactivity settled.",
+              sensitive: false,
+            },
+          ],
+        },
+        {
+          id: "movement",
+          label: "Low-Impact & Pacing",
+          posts: [
+            {
+              badge: "Source-Checked",
+              badgeCls: "badge-green",
+              author: "Editorial Circle | Movement Notes",
+              title: "Controlled eccentric work in Follicular vs Pelvic Floor Release on Day 1 to 3",
+              body: "Listening to perceived effort (RPE) prevents pushing high intra-abdominal pressure during acute pelvic tension.",
+              sensitive: false,
+            },
+          ],
+        },
+        {
+          id: "doctor",
+          label: "Doctor Visit Prep",
+          posts: [
+            {
+              badge: "Personal Experience (N=1)",
+              badgeCls: "badge",
+              author: "Lina M. | Member",
+              title: "Handing over a 1-page PDF dossier shifted the entire conversation",
+              body: "Instead of spending 5 minutes trying to remember dates, we went straight into discussing Ferritin + CRP and pelvic floor physiotherapy.",
+              sensitive: false,
+            },
+          ],
+        },
+        {
+          id: "quiet",
+          label: "Quiet Corner / Flare Days",
+          posts: [
+            {
+              badge: "Content Tag: Acute Flare / Surgery Recovery",
+              badgeCls: "badge-yellow",
+              author: "Clara B. | Member",
+              title: "Post-laparoscopy week 2 & surviving heavy flare evenings without guilt",
+              body: "Sharing my quiet survival checklist: heating pad, legs elevated on pillows, warm soup, and zero pressure to reply.",
+              sensitive: true,
+            },
+          ],
+        },
+      ];
+
+      const SWATCHES = [
+        { name: "Warm Cream (Base)", hex: "#F5F1E8", cmyk: "CMYK 0/2/6/4", text: "#241F1B" },
+        { name: "Fig Plum (Brand)", hex: "#4A1F33", cmyk: "CMYK 30/85/35/55", text: "#FFFFFF" },
+        { name: "Fig Leaf (Verified)", hex: "#3B5842", cmyk: "CMYK 65/20/60/35", text: "#FFFFFF" },
+        { name: "Honey Gold (Highlight)", hex: "#D49535", cmyk: "CMYK 10/40/85/5", text: "#241F1B" },
+        { name: "Fig Blush Rose (Soft)", hex: "#E2B2B7", cmyk: "CMYK 8/32/15/2", text: "#241F1B" },
+        { name: "Deep Fig Red (Functional)", hex: "#8F262E", cmyk: "CMYK 20/88/72/25", text: "#FFFFFF" },
+      ];
+
+      function showWebToast(msg) {
+        const el = document.getElementById("web-toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = "block";
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => {
+          el.style.display = "none";
+        }, 2600);
+      }
+
+      function renderCopy() {
+        const dict = COPY[currentLang] || COPY.en;
+        document.documentElement.lang = currentLang;
+        document.querySelectorAll("[data-w]").forEach((el) => {
+          const k = el.getAttribute("data-w");
+          if (k && dict[k]) el.textContent = dict[k];
+        });
+        const pwaLink = document.getElementById("link-open-pwa");
+        if (pwaLink) pwaLink.textContent = dict.open_app;
+        const printBtn = document.getElementById("btn-web-print");
+        if (printBtn) printBtn.textContent = dict.print_pdf;
+        const calmBtn = document.getElementById("btn-web-calm");
+        if (calmBtn) {
+          calmBtn.textContent = calmMode ? dict.calm_on : dict.calm_off;
+          calmBtn.setAttribute("aria-pressed", String(calmMode));
+          calmBtn.classList.toggle("btn-primary", calmMode);
+        }
+        const themeBtn = document.getElementById("btn-web-theme");
+        if (themeBtn) {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          themeBtn.textContent = isDark ? dict.day : dict.night;
+        }
+        document.querySelectorAll("[data-web-lang]").forEach((b) => {
+          const act = b.getAttribute("data-web-lang") === currentLang;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-pressed", String(act));
+        });
+      }
+
+      function renderAudiences(selectedId = "navigating") {
+        const grid = document.getElementById("audience-cards-grid");
+        const detail = document.getElementById("audience-detail-box");
+        if (!grid || !detail) return;
+
+        grid.innerHTML = AUDIENCES.map(
+          (a) => `
+          <button type="button" class="audience-card ${a.id === selectedId ? "selected" : ""}" data-aud="${a.id}" aria-pressed="${a.id === selectedId}">
+            <span class="badge badge-accent" style="margin-bottom:8px;">${a.tag}</span>
+            <div class="list-row-title" style="font-size:0.94rem;">${a.title}</div>
+          </button>`
+        ).join("");
+
+        const active = AUDIENCES.find((a) => a.id === selectedId) || AUDIENCES[0];
+        detail.innerHTML = `<strong>${active.title}:</strong> ${active.summary}<br /><span style="color:var(--primary-accent-text);font-weight:700;">${active.appLink}</span>`;
+
+        grid.querySelectorAll("[data-aud]").forEach((btn) => {
+          btn.addEventListener("click", () => renderAudiences(btn.getAttribute("data-aud")));
+        });
+      }
+
+      function renderKnowledgePreview() {
+        const container = document.getElementById("web-knowledge-cards");
+        if (!container) return;
+        container.innerHTML = KNOWLEDGE_CARDS.map(
+          (c) => `
+          <article class="knowledge-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="badge badge-accent">${c.cat}</span>
+              <span class="badge badge-green">Source-Checked</span>
+            </div>
+            <h3 class="list-row-title" style="font-size:0.98rem;">${c.title}</h3>
+            <p class="list-row-meta" style="margin-top:6px;line-height:1.5;">${c.summary}</p>
+            <details class="source-box" style="cursor:pointer;">
+              <summary style="font-weight:700;">Verified Citation &amp; Ask Your Doctor Question</summary>
+              <div style="margin-top:8px;">
+                <a href="${c.sourceUrl}" target="_blank" rel="noopener noreferrer">${c.sourceLabel}</a>
+                <div class="ask-doctor-box" style="margin-top:8px;">
+                  <span><strong>Ask your doctor:</strong> ${c.doctorPrompt}</span>
+                </div>
+              </div>
+            </details>
+          </article>`
+        ).join("");
+      }
+
+      function renderCircle() {
+        const roomsBar = document.getElementById("circle-rooms-bar");
+        const feed = document.getElementById("circle-posts-feed");
+        if (!roomsBar || !feed) return;
+
+        roomsBar.innerHTML = CIRCLE_ROOMS.map(
+          (r) => `
+          <button type="button" class="seg-btn ${r.id === activeRoom ? "active" : ""}" role="tab" aria-selected="${r.id === activeRoom}" data-room="${r.id}">
+            ${r.label}
+          </button>`
+        ).join("");
+
+        roomsBar.querySelectorAll("[data-room]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeRoom = btn.getAttribute("data-room");
+            renderCircle();
+          });
+        });
+
+        const room = CIRCLE_ROOMS.find((r) => r.id === activeRoom) || CIRCLE_ROOMS[0];
+        feed.innerHTML = room.posts
+          .map((p, idx) => {
+            const collapse = calmMode && p.sensitive;
+            if (collapse) {
+              return `
+                <article class="circle-post">
+                  <div class="calm-collapsed-banner">
+                    <span><strong>Calm Mode Active:</strong> Content-tagged flare / recovery reflection hidden to reduce sensory overload.</span>
+                    <button type="button" class="btn btn-sm btn-ghost" data-reveal-calm="1">Reveal Briefly</button>
+                  </div>
+                </article>`;
+            }
+            return `
+              <article class="circle-post">
+                <div class="circle-post-meta">
+                  <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">${p.author}</span>
+                  <span class="badge ${p.badgeCls}">${p.badge}</span>
+                </div>
+                <h3 class="list-row-title" style="font-size:0.96rem;">${p.title}</h3>
+                <p class="list-row-meta" style="margin-top:6px;line-height:1.5;">${p.body}</p>
+                <div class="reaction-bar">
+                  <button type="button" class="reaction-btn ${userReacted.has("felt_" + idx) ? "active" : ""}" data-react="felt" data-idx="${idx}">Felt this (${reactionState.felt})</button>
+                  <button type="button" class="reaction-btn ${userReacted.has("helpful_" + idx) ? "active" : ""}" data-react="helpful" data-idx="${idx}">Helpful (${reactionState.helpful})</button>
+                  <button type="button" class="reaction-btn ${userReacted.has("saved_" + idx) ? "active" : ""}" data-react="saved" data-idx="${idx}">Saved (${reactionState.saved})</button>
+                </div>
+              </article>`;
+          })
+          .join("");
+
+        feed.querySelectorAll("[data-reveal-calm]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            calmMode = false;
+            renderCopy();
+            renderCircle();
+          });
+        });
+
+        feed.querySelectorAll("[data-react]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.getAttribute("data-react");
+            const idx = btn.getAttribute("data-idx");
+            const token = `${key}_${idx}`;
+            if (userReacted.has(token)) {
+              userReacted.delete(token);
+              reactionState[key] = Math.max(0, reactionState[key] - 1);
+            } else {
+              userReacted.add(token);
+              reactionState[key] += 1;
+            }
+            renderCircle();
+          });
+        });
+      }
+
+      function renderSwatches() {
+        const grid = document.getElementById("brand-swatch-grid");
+        if (!grid) return;
+        grid.innerHTML = SWATCHES.map(
+          (s) => `
+          <button type="button" class="swatch-card" data-copy-hex="${s.hex}">
+            <div class="swatch-color" style="background:${s.hex};color:${s.text};display:flex;align-items:flex-end;padding:6px 8px;font-size:0.75rem;font-weight:700;">
+              ${s.hex}
+            </div>
+            <div class="swatch-meta">
+              <div style="font-weight:700;">${s.name}</div>
+              <div style="color:var(--text-muted);">${s.cmyk}</div>
+            </div>
+          </button>`
+        ).join("");
+
+        grid.querySelectorAll("[data-copy-hex]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const hex = btn.getAttribute("data-copy-hex");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(hex).catch(() => {});
+            }
+            showWebToast(`Copied brand color ${hex}`);
+          });
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        renderCopy();
+        renderAudiences("navigating");
+        renderKnowledgePreview();
+        renderCircle();
+        renderSwatches();
+
+        document.querySelectorAll("[data-web-lang]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            currentLang = btn.getAttribute("data-web-lang") || "en";
+            renderCopy();
+          });
+        });
+
+        const calmBtn = document.getElementById("btn-web-calm");
+        if (calmBtn) {
+          calmBtn.addEventListener("click", () => {
+            calmMode = !calmMode;
+            renderCopy();
+            renderCircle();
+            showWebToast(calmMode ? "Calm Mode active: acute trigger posts collapsed." : "Calm Mode off.");
+          });
+        }
+
+        const themeBtn = document.getElementById("btn-web-theme");
+        if (themeBtn) {
+          themeBtn.addEventListener("click", () => {
+            const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+            document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+            renderCopy();
+          });
+        }
+
+        const printBtn = document.getElementById("btn-web-print");
+        if (printBtn) {
+          printBtn.addEventListener("click", () => window.print());
+        }
+
+        const composer = document.getElementById("circle-composer-input");
+        const nudge = document.getElementById("circle-nudge-alert");
+        if (composer && nudge) {
+          const riskRegex = /(du hast bestimmt|you definitely have|nimm unbedingt|you should take|\b\d+\s*mg\b|cure|heilt|diagnose)/i;
+          composer.addEventListener("input", () => {
+            const triggered = riskRegex.test(composer.value);
+            nudge.classList.toggle("visible", triggered);
+          });
+        }
+
+        const demoPostBtn = document.getElementById("btn-demo-post");
+        if (demoPostBtn && composer) {
+          demoPostBtn.addEventListener("click", () => {
+            const val = composer.value.trim();
+            if (!val) {
+              showWebToast("Write a short reflection first.");
+              return;
+            }
+            if (nudge && nudge.classList.contains("visible")) {
+              showWebToast("Nudge visible: try first-person 'With me, I noticed...' wording first.");
+              return;
+            }
+            showWebToast("Draft passes Circle peer-boundary check as Personal Experience (N=1).");
+          });
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -89,12 +89,13 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const bgColor = isDark ? "#2C2722" : "#FAF7F0";
-    const gridColor = isDark ? "#3B342E" : "#DFD7C8";
-    const textColor = isDark ? "#B8AEA2" : "#655C53";
-    const painColor = isDark ? "#D46F5D" : "#8A392B";
-    const energyColor = isDark ? "#8FBC9C" : "#3A5443";
-    const markerBg = isDark ? "#382E1B" : "#ECE6D9";
+    const bgColor = isDark ? "#2C2428" : "#FAF7F0";
+    const gridColor = isDark ? "#42383D" : "#DFD7C8";
+    const textColor = isDark ? "#C7BDC1" : "#5C534A";
+    const painColor = isDark ? "#DE787E" : "#8F262E";
+    const energyColor = isDark ? "#8FBC9C" : "#3B5842";
+    const moodColor = isDark ? "#DFA8BE" : "#4A1F33";
+    const markerBg = isDark ? "#35212A" : "#F2E7EC";
 
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = bgColor;
@@ -143,22 +144,32 @@
       ctx.fillText(String(val), padLeft - 6, y + 3);
     });
 
-    function drawSeries(key, strokeStyle) {
+    function drawSeries(key, strokeStyle, dashed) {
+      ctx.save();
       ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = dashed ? 1.6 : 2.2;
+      if (dashed) ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      days.forEach((d, idx) => {
+      let started = false;
+      days.forEach((d) => {
+        if (dayMap[d][key] === null || dayMap[d][key] === undefined) return;
         const x = padLeft + ((d - 1) / Math.max(1, maxCycleDay - 1)) * plotW;
         const val = Number(dayMap[d][key] || 0);
         const y = padTop + plotH - (Math.max(0, Math.min(10, val)) / 10) * plotH;
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
       });
       ctx.stroke();
+      ctx.restore();
     }
 
-    drawSeries("avg_energy", energyColor);
-    drawSeries("avg_pain", painColor);
+    drawSeries("avg_energy", energyColor, false);
+    drawSeries("avg_mood", moodColor, true);
+    drawSeries("avg_pain", painColor, false);
 
     // X-Achse Beschriftungen & kompakte Legende
     ctx.fillStyle = textColor;
@@ -170,11 +181,26 @@
       }
     });
 
+    const langRaw = (document.documentElement.getAttribute("lang") || "en").slice(0, 2).toLowerCase();
+    const legendLabels = {
+      en: { pain: "Pain", energy: "Energy", mood: "Mood" },
+      de: { pain: "Schmerz", energy: "Energie", mood: "Mood" },
+      it: { pain: "Dolore", energy: "Energia", mood: "Umore" },
+    };
+    const lbl = legendLabels[langRaw] || legendLabels.en;
+    const hasMoodData = days.some(
+      (d) => dayMap[d].avg_mood !== null && dayMap[d].avg_mood !== undefined
+    );
+
     ctx.textAlign = "left";
     ctx.fillStyle = painColor;
-    ctx.fillText("Schmerz", padLeft, 13);
+    ctx.fillText(lbl.pain, padLeft, 13);
     ctx.fillStyle = energyColor;
-    ctx.fillText("Energie", padLeft + 58, 13);
+    ctx.fillText(lbl.energy, padLeft + 62, 13);
+    if (hasMoodData) {
+      ctx.fillStyle = moodColor;
+      ctx.fillText(lbl.mood, padLeft + 124, 13);
+    }
   }
 
   function renderLabCanvas(canvasEl, labEntries, selectedParameter) {
@@ -192,12 +218,12 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const bgColor = isDark ? "#2C2722" : "#FAF7F0";
-    const gridColor = isDark ? "#3B342E" : "#DFD7C8";
-    const textColor = isDark ? "#B8AEA2" : "#655C53";
+    const bgColor = isDark ? "#2C2428" : "#FAF7F0";
+    const gridColor = isDark ? "#42383D" : "#DFD7C8";
+    const textColor = isDark ? "#C7BDC1" : "#5C534A";
     const mainColor = isDark ? "#F3EFE6" : "#241F1B";
-    const lineColor = isDark ? "#82AC8F" : "#3A5443";
-    const dotColor = isDark ? "#D46F5D" : "#8A392B";
+    const lineColor = isDark ? "#DFA8BE" : "#4A1F33";
+    const dotColor = isDark ? "#DE787E" : "#8F262E";
 
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = bgColor;
@@ -295,17 +321,42 @@
     const last90 = logs.slice(-90);
 
     function calcSummary(list) {
-      if (!list.length) return { count: 0, pain: "0.0", infl: "0.0", energy: "0.0", highDays: 0 };
+      if (!list.length) {
+        return {
+          count: 0,
+          pain: "0.0",
+          infl: "0.0",
+          energy: "0.0",
+          mood: "-",
+          sleep: "-",
+          sleepHours: "-",
+          gutUnruhigPct: "0%",
+          highDays: 0,
+        };
+      }
       const count = list.length;
       const pain = list.reduce((s, x) => s + Number(x.pain_score || 0), 0) / count;
       const infl = list.reduce((s, x) => s + Number(x.inflammation_score || 0), 0) / count;
       const energy = list.reduce((s, x) => s + Number(x.energy_score || 0), 0) / count;
+      const moodVals = list.map((x) => x.mood_score).filter((v) => v !== null && v !== undefined).map(Number);
+      const sleepVals = list.map((x) => x.sleep_score).filter((v) => v !== null && v !== undefined).map(Number);
+      const sleepHoursVals = list.map((x) => x.sleep_hours).filter((v) => v !== null && v !== undefined).map(Number);
+      const gutSignals = new Set(["unruhig", "blähbauch", "blaehbauch", "krampf", "durchfall", "verstopfung", "bloated", "cramps"]);
+      const gutUnruhigDays = list.filter((x) => {
+        const intensity = Number(x.digestion_intensity || 0);
+        const tags = Array.isArray(x.digestion_tags) ? x.digestion_tags : [];
+        return intensity >= 6 || tags.some((t) => gutSignals.has(String(t).trim().toLowerCase()));
+      }).length;
       const highDays = list.filter((x) => Number(x.pain_score || 0) >= 7 || Number(x.inflammation_score || 0) >= 7).length;
       return {
         count,
         pain: pain.toFixed(1),
         infl: infl.toFixed(1),
         energy: energy.toFixed(1),
+        mood: moodVals.length ? (moodVals.reduce((s, v) => s + v, 0) / moodVals.length).toFixed(1) : "-",
+        sleep: sleepVals.length ? (sleepVals.reduce((s, v) => s + v, 0) / sleepVals.length).toFixed(1) : "-",
+        sleepHours: sleepHoursVals.length ? (sleepHoursVals.reduce((s, v) => s + v, 0) / sleepHoursVals.length).toFixed(1) : "-",
+        gutUnruhigPct: `${Math.round((gutUnruhigDays / count) * 100)}%`,
         highDays,
       };
     }
@@ -337,6 +388,9 @@
       .map((ph) => {
         const stat = cycleStats.phase_averages[ph];
         const label = (global.EndoLogic.PHASE_LABELS_DE && global.EndoLogic.PHASE_LABELS_DE[ph]) || ph;
+        const avgMood = stat.avg_mood !== null && stat.avg_mood !== undefined ? `${Number(stat.avg_mood).toFixed(1)} / 10` : "-";
+        const avgSleep = stat.avg_sleep !== null && stat.avg_sleep !== undefined ? `${Number(stat.avg_sleep).toFixed(1)} / 10` : "-";
+        const gutPct = stat.gut_unruhig_pct !== null && stat.gut_unruhig_pct !== undefined ? `${Math.round(Number(stat.gut_unruhig_pct))}%` : "-";
         return `
           <tr>
             <td><strong>${escapeHtml(label)}</strong></td>
@@ -344,6 +398,9 @@
             <td>${stat.avg_pain.toFixed(1)} / 10</td>
             <td>${stat.avg_inflammation.toFixed(1)} / 10</td>
             <td>${stat.avg_energy.toFixed(1)} / 10</td>
+            <td>${escapeHtml(avgMood)}</td>
+            <td>${escapeHtml(avgSleep)}</td>
+            <td>${escapeHtml(gutPct)}</td>
           </tr>`;
       })
       .join("");
@@ -413,15 +470,24 @@
       : `<tr><td colspan="4">Keine akuten Schübe protokolliert.</td></tr>`;
 
     const questionList = openQuestions.length
-      ? openQuestions.map((q) => `<li>${escapeHtml(q.question)}</li>`).join("")
+      ? openQuestions
+          .map((q) => {
+            const originTag = q.source_card_id
+              ? ` <span style="font-size:8pt; padding:1pt 4pt; border:1px solid #999; border-radius:4pt;">[Gutsy Knowledge Hub: ${escapeHtml(q.category || "Wissen")}]</span>`
+              : q.category
+              ? ` <span style="font-size:8pt; color:#555;">(${escapeHtml(q.category)})</span>`
+              : "";
+            return `<li>${escapeHtml(q.question)}${originTag}</li>`;
+          })
+          .join("")
       : `<li>Keine offenen Fragen hinterlegt.</li>`;
 
     containerEl.innerHTML = `
       <div class="dossier-page">
         <div class="dossier-header">
           <div>
-            <h1 style="font-size: 16pt; margin-bottom: 2pt;">Arzttermin-Dossier: Verlaufsbericht</h1>
-            <p style="font-size: 9.5pt; color: #555;">Strukturierte Eigendokumentation (Hilfe zur Selbsthilfe, kein Medizinprodukt)</p>
+            <h1 style="font-size: 16pt; margin-bottom: 2pt;">Gutsy Circle Arzttermin-Dossier: Verlaufsbericht</h1>
+            <p style="font-size: 9.5pt; color: #555;">Endo-App Strukturierte Eigendokumentation (Hilfe zur Selbsthilfe, kein Medizinprodukt)</p>
           </div>
           <div style="text-align: right; font-size: 9.5pt;">
             <div><strong>Erstellt am:</strong> ${escapeHtml(todayStr)}</div>
@@ -430,16 +496,19 @@
         </div>
 
         <div class="dossier-block card">
-          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">1. Symptom- & Belastungsübersicht (30 / 90 Tage)</h2>
+          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">1. Symptom-, Verdauungs-, Schlaf- &amp; Stimmungsübersicht (30 / 90 Tage)</h2>
           <table class="dossier-table">
             <thead>
               <tr>
                 <th>Zeitraum</th>
-                <th>Dokumentierte Tage</th>
-                <th>Schmerz (Schnitt)</th>
-                <th>Entzündung (Schnitt)</th>
-                <th>Energie (Schnitt)</th>
-                <th>Tage mit Score &ge; 7</th>
+                <th>Tage</th>
+                <th>Schmerz (&Oslash;)</th>
+                <th>Entzündung (&Oslash;)</th>
+                <th>Energie (&Oslash;)</th>
+                <th>Mood (&Oslash;)</th>
+                <th>Schlaf (&Oslash; / h)</th>
+                <th>Verdauung unruhig</th>
+                <th>Score &ge; 7</th>
               </tr>
             </thead>
             <tbody>
@@ -449,6 +518,9 @@
                 <td>${s30.pain} / 10</td>
                 <td>${s30.infl} / 10</td>
                 <td>${s30.energy} / 10</td>
+                <td>${s30.mood} / 10</td>
+                <td>${s30.sleep} (${s30.sleepHours}h)</td>
+                <td>${s30.gutUnruhigPct}</td>
                 <td>${s30.highDays} Tage</td>
               </tr>
               <tr>
@@ -457,6 +529,9 @@
                 <td>${s90.pain} / 10</td>
                 <td>${s90.infl} / 10</td>
                 <td>${s90.energy} / 10</td>
+                <td>${s90.mood} / 10</td>
+                <td>${s90.sleep} (${s90.sleepHours}h)</td>
+                <td>${s90.gutUnruhigPct}</td>
                 <td>${s90.highDays} Tage</td>
               </tr>
             </tbody>
@@ -464,7 +539,7 @@
         </div>
 
         <div class="dossier-block card">
-          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">1b. Zyklusphasen-Verlauf (Durchschnittswerte)</h2>
+          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">1b. Zyklusphasen-Verlauf (Durchschnittswerte inkl. Gut Focus, Mood &amp; Schlaf)</h2>
           <table class="dossier-table">
             <thead>
               <tr>
@@ -473,9 +548,12 @@
                 <th>Schmerz (&Oslash;)</th>
                 <th>Entzündung (&Oslash;)</th>
                 <th>Energie (&Oslash;)</th>
+                <th>Mood (&Oslash;)</th>
+                <th>Schlaf (&Oslash;)</th>
+                <th>Gut unruhig</th>
               </tr>
             </thead>
-            <tbody>${phaseRows || '<tr><td colspan="5">Keine Zyklusdaten vorhanden.</td></tr>'}</tbody>
+            <tbody>${phaseRows || '<tr><td colspan="8">Keine Zyklusdaten vorhanden.</td></tr>'}</tbody>
           </table>
         </div>
 
