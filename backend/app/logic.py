@@ -12,6 +12,13 @@ LAG_OFFSETS: Tuple[Tuple[int, int, str], ...] = (
     (72, 3, "t+72h"),
 )
 
+PHASE_LABELS_DE: Dict[str, str] = {
+    "menstruation": "Menstruation",
+    "follicular": "Follikelphase",
+    "ovulation": "Ovulation",
+    "luteal": "Lutealphase",
+}
+
 PHASE_IMPULSES: Dict[str, str] = {
     "menstruation": (
         "Zyklusphase Menstruation: In den ersten Zyklustagen zeigen sich häufiger höhere "
@@ -61,6 +68,15 @@ def _extract_tags(log: Dict[str, Any]) -> List[str]:
 def _safe_float(value: Any, default: float = 0.0) -> float:
     try:
         return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(value: Any, default: int = 1) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(round(float(value)))
     except (TypeError, ValueError):
         return default
 
@@ -181,8 +197,8 @@ def analyze_lag_correlations(
 
 def determine_cycle_phase(cycle_day: int, cycle_length: int = 28) -> str:
     """Ordnet einen Zyklustag deterministisch einer Phase zu (auch fuer irregulaere Zyklen)."""
-    normalized_length = max(15, min(60, int(cycle_length or 28)))
-    day = max(1, int(cycle_day or 1))
+    normalized_length = max(15, min(60, _safe_int(cycle_length, 28)))
+    day = max(1, _safe_int(cycle_day, 1))
 
     if day <= 5:
         return "menstruation"
@@ -200,7 +216,7 @@ def calculate_cycle_stats(
     cycle_average_length: int = 28,
 ) -> Dict[str, Any]:
     """Berechnet Zyklus-Kompass Kennzahlen, Tagesdurchschnitte und neutralen Tagesimpuls."""
-    cycle_length = max(15, min(60, int(cycle_average_length or 28)))
+    cycle_length = max(15, min(60, _safe_int(cycle_average_length, 28)))
     valid_logs: List[Tuple[date, Dict[str, Any]]] = []
     for entry in daily_logs:
         parsed = _parse_iso_date(entry.get("date"))
@@ -214,6 +230,7 @@ def calculate_cycle_stats(
             "cycle_average_length": cycle_length,
             "current_cycle_day": None,
             "current_phase": None,
+            "current_phase_label": "Keine Daten",
             "latest_date": None,
             "per_cycle_day_averages": {},
             "phase_averages": {},
@@ -225,7 +242,7 @@ def calculate_cycle_stats(
 
     latest_date, latest_log = valid_logs[-1]
     raw_day = latest_log.get("cycle_day")
-    current_cycle_day = max(1, int(raw_day)) if raw_day is not None else 1
+    current_cycle_day = max(1, _safe_int(raw_day, 1)) if raw_day is not None else 1
     current_phase = determine_cycle_phase(current_cycle_day, cycle_length)
 
     by_day: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
@@ -233,13 +250,7 @@ def calculate_cycle_stats(
 
     for _, log in valid_logs:
         c_day = log.get("cycle_day")
-        if c_day is not None:
-            try:
-                day_int = max(1, int(c_day))
-            except (TypeError, ValueError):
-                day_int = 1
-        else:
-            day_int = 1
+        day_int = max(1, _safe_int(c_day, 1)) if c_day is not None else 1
         phase = determine_cycle_phase(day_int, cycle_length)
         by_day[day_int].append(log)
         by_phase[phase].append(log)
@@ -288,6 +299,7 @@ def calculate_cycle_stats(
         "cycle_average_length": cycle_length,
         "current_cycle_day": current_cycle_day,
         "current_phase": current_phase,
+        "current_phase_label": PHASE_LABELS_DE.get(current_phase, current_phase),
         "latest_date": latest_date.isoformat(),
         "per_cycle_day_averages": per_cycle_day_averages,
         "phase_averages": phase_averages,
@@ -454,3 +466,127 @@ def get_annual_heatmap_data(
 
     items.sort(key=lambda row: row["date"])
     return items
+
+
+def summarize_measure_effectiveness(flare_ups: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Aggregiert rein beschreibend, wie haeufig Akut-Helfer als entlastend markiert wurden."""
+    stats: Dict[str, Dict[str, int]] = {}
+    for flare in flare_ups or []:
+        if not isinstance(flare, dict):
+            continue
+        ratings = flare.get("measure_ratings")
+        if not isinstance(ratings, dict):
+            continue
+        for raw_name, raw_rating in ratings.items():
+            name = str(raw_name).strip()
+            rating = str(raw_rating).strip().lower()
+            if not name or rating not in ("strong", "some", "none"):
+                continue
+            bucket = stats.setdefault(
+                name, {"total": 0, "strong": 0, "some": 0, "none": 0}
+            )
+            bucket["total"] += 1
+            bucket[rating] += 1
+
+    results: List[Dict[str, Any]] = []
+    for measure, counts in stats.items():
+        total = counts["total"]
+        helpful = counts["strong"] + counts["some"]
+        helpful_rate = round(helpful / total, 2) if total > 0 else 0.0
+        summary_text = (
+            f"Bei {counts['strong']} von {total} bewerteten Schüben als deutlich entlastend "
+            f"und bei {counts['some']} als etwas entlastend dokumentiert."
+        )
+        results.append(
+            {
+                "measure": measure,
+                "total_rated": total,
+                "strong_count": counts["strong"],
+                "some_count": counts["some"],
+                "none_count": counts["none"],
+                "helpful_rate": helpful_rate,
+                "summary_text": summary_text,
+            }
+        )
+
+    results.sort(
+        key=lambda row: (-row["strong_count"], -row["helpful_rate"], -row["total_rated"], row["measure"])
+    )
+    return results
+
+
+def analyze_pacing_patterns(
+    daily_logs: List[Dict[str, Any]],
+    min_occurrences: int = 3,
+) -> Dict[str, Any]:
+    """Prueft korrelativ den Folgetag (t+24h) nach niedriger Energie und moderater/intensiver Belastung."""
+    logs_by_date: Dict[date, Dict[str, Any]] = {}
+    for entry in daily_logs or []:
+        parsed = _parse_iso_date(entry.get("date"))
+        if parsed is not None:
+            logs_by_date[parsed] = entry
+
+    sorted_dates = sorted(logs_by_date.keys())
+    exposed_dates = set()
+    exposed_next_logs: List[Dict[str, Any]] = []
+
+    for cur_dt in sorted_dates:
+        log = logs_by_date[cur_dt]
+        energy = _safe_float(log.get("energy_score"), 5.0)
+        intensity = str(log.get("activity_intensity") or "").strip().lower()
+        if energy <= 4.0 and intensity in ("moderat", "intensiv"):
+            next_dt = cur_dt + timedelta(days=1)
+            next_log = logs_by_date.get(next_dt)
+            if next_log is not None and next_dt not in exposed_dates:
+                exposed_dates.add(next_dt)
+                exposed_next_logs.append(next_log)
+
+    n_count = len(exposed_next_logs)
+    if n_count < min_occurrences:
+        return {
+            "has_pattern": False,
+            "n": n_count,
+            "min_occurrences": min_occurrences,
+            "next_day_avg_pain": None,
+            "baseline_avg_pain": None,
+            "pain_delta": None,
+            "next_day_avg_inflammation": None,
+            "baseline_avg_inflammation": None,
+            "inflammation_delta": None,
+            "neutral_hint": (
+                f"Pacing-Spiegel: Bisher {n_count} dokumentierte Tage mit niedriger Energie (<=4) "
+                f"und höherer Aktivität inklusive Folgetag (Auswertung ab n={min_occurrences})."
+            ),
+        }
+
+    baseline_logs = [logs_by_date[d] for d in sorted_dates if d not in exposed_dates]
+    if not baseline_logs:
+        baseline_logs = [logs_by_date[d] for d in sorted_dates]
+
+    next_pain = round(_mean([_safe_float(x.get("pain_score")) for x in exposed_next_logs]), 2)
+    base_pain = round(_mean([_safe_float(x.get("pain_score")) for x in baseline_logs]), 2)
+    next_infl = round(
+        _mean([_safe_float(x.get("inflammation_score")) for x in exposed_next_logs]), 2
+    )
+    base_infl = round(_mean([_safe_float(x.get("inflammation_score")) for x in baseline_logs]), 2)
+
+    pain_delta = round(next_pain - base_pain, 2)
+    infl_delta = round(next_infl - base_infl, 2)
+    neutral_hint = (
+        f"Pacing-Spiegel (t+24h): Nach Tagen mit niedriger Energie (<=4/10) und moderater/intensiver "
+        f"Aktivität lag am Folgetag dein Schmerzscore im Schnitt {pain_delta:+.1f} Punkte und dein "
+        f"Entzündungsscore {infl_delta:+.1f} Punkte im Vergleich zur übrigen Baseline (n={n_count} Tage)."
+    )
+
+    return {
+        "has_pattern": True,
+        "n": n_count,
+        "min_occurrences": min_occurrences,
+        "next_day_avg_pain": next_pain,
+        "baseline_avg_pain": base_pain,
+        "pain_delta": pain_delta,
+        "next_day_avg_inflammation": next_infl,
+        "baseline_avg_inflammation": base_infl,
+        "inflammation_delta": infl_delta,
+        "neutral_hint": neutral_hint,
+    }

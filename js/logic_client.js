@@ -37,6 +37,13 @@
     return `${y}-${m}-${d}`;
   }
 
+  function getLocalIsoDate(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
   function parseIsoDateUTC(str) {
     if (!str || typeof str !== "string") return null;
     const part = str.slice(0, 10);
@@ -312,7 +319,9 @@
     });
     datedLogs.sort((a, b) => a.dt - b.dt);
 
-    const latestDt = datedLogs.length ? datedLogs[datedLogs.length - 1].dt : new Date();
+    const latestDt = datedLogs.length
+      ? datedLogs[datedLogs.length - 1].dt
+      : parseIsoDateUTC(getLocalIsoDate());
     const rawEndDt = parseIsoDateUTC(experiment.end_date);
     let effectiveEndDt = rawEndDt && rawEndDt >= startDt ? rawEndDt : latestDt;
     if (effectiveEndDt < startDt) effectiveEndDt = new Date(startDt.getTime());
@@ -432,6 +441,124 @@
 
     items.sort((a, b) => a.date.localeCompare(b.date));
     return items;
+  }
+
+  function summarizeMeasureEffectiveness(flareUps) {
+    const stats = {};
+    (Array.isArray(flareUps) ? flareUps : []).forEach((flare) => {
+      if (!flare || typeof flare !== "object") return;
+      const ratings = flare.measure_ratings;
+      if (!ratings || typeof ratings !== "object") return;
+      Object.keys(ratings).forEach((rawName) => {
+        const name = String(rawName || "").trim();
+        const rating = String(ratings[rawName] || "").trim().toLowerCase();
+        if (!name || !["strong", "some", "none"].includes(rating)) return;
+        if (!stats[name]) {
+          stats[name] = { total: 0, strong: 0, some: 0, none: 0 };
+        }
+        stats[name].total += 1;
+        stats[name][rating] += 1;
+      });
+    });
+
+    const results = Object.keys(stats).map((measure) => {
+      const counts = stats[measure];
+      const helpful = counts.strong + counts.some;
+      const helpfulRate = counts.total > 0 ? round2(helpful / counts.total) : 0;
+      const summaryText =
+        `Bei ${counts.strong} von ${counts.total} bewerteten Schüben als deutlich entlastend ` +
+        `und bei ${counts.some} als etwas entlastend dokumentiert.`;
+      return {
+        measure,
+        total_rated: counts.total,
+        strong_count: counts.strong,
+        some_count: counts.some,
+        none_count: counts.none,
+        helpful_rate: helpfulRate,
+        summary_text: summaryText,
+      };
+    });
+
+    results.sort((a, b) => {
+      if (b.strong_count !== a.strong_count) return b.strong_count - a.strong_count;
+      if (b.helpful_rate !== a.helpful_rate) return b.helpful_rate - a.helpful_rate;
+      if (b.total_rated !== a.total_rated) return b.total_rated - a.total_rated;
+      return a.measure.localeCompare(b.measure);
+    });
+    return results;
+  }
+
+  function analyzePacingPatterns(dailyLogs, minOccurrences = 3) {
+    const logsByDate = new Map();
+    (Array.isArray(dailyLogs) ? dailyLogs : []).forEach((entry) => {
+      const dt = parseIsoDateUTC(entry && entry.date);
+      if (dt) logsByDate.set(toIsoDateStr(dt), entry);
+    });
+
+    const sortedDates = Array.from(logsByDate.keys()).sort();
+    const exposedDates = new Set();
+    const exposedNextLogs = [];
+
+    sortedDates.forEach((iso) => {
+      const log = logsByDate.get(iso);
+      const energy = safeNum(log.energy_score, 5);
+      const intensity = String(log.activity_intensity || "").trim().toLowerCase();
+      if (energy <= 4 && (intensity === "moderat" || intensity === "intensiv")) {
+        const nextIso = addDaysIso(iso, 1);
+        if (nextIso && logsByDate.has(nextIso) && !exposedDates.has(nextIso)) {
+          exposedDates.add(nextIso);
+          exposedNextLogs.push(logsByDate.get(nextIso));
+        }
+      }
+    });
+
+    const nCount = exposedNextLogs.length;
+    if (nCount < minOccurrences) {
+      return {
+        has_pattern: false,
+        n: nCount,
+        min_occurrences: minOccurrences,
+        next_day_avg_pain: null,
+        baseline_avg_pain: null,
+        pain_delta: null,
+        next_day_avg_inflammation: null,
+        baseline_avg_inflammation: null,
+        inflammation_delta: null,
+        neutral_hint:
+          `Pacing-Spiegel: Bisher ${nCount} dokumentierte Tage mit niedriger Energie (<=4) ` +
+          `und höherer Aktivität inklusive Folgetag (Auswertung ab n=${minOccurrences}).`,
+      };
+    }
+
+    let baselineLogs = sortedDates
+      .filter((d) => !exposedDates.has(d))
+      .map((d) => logsByDate.get(d));
+    if (!baselineLogs.length) {
+      baselineLogs = sortedDates.map((d) => logsByDate.get(d));
+    }
+
+    const nextPain = round2(mean(exposedNextLogs.map((x) => safeNum(x.pain_score))));
+    const basePain = round2(mean(baselineLogs.map((x) => safeNum(x.pain_score))));
+    const nextInfl = round2(mean(exposedNextLogs.map((x) => safeNum(x.inflammation_score))));
+    const baseInfl = round2(mean(baselineLogs.map((x) => safeNum(x.inflammation_score))));
+    const painDelta = round2(nextPain - basePain);
+    const inflDelta = round2(nextInfl - baseInfl);
+
+    return {
+      has_pattern: true,
+      n: nCount,
+      min_occurrences: minOccurrences,
+      next_day_avg_pain: nextPain,
+      baseline_avg_pain: basePain,
+      pain_delta: painDelta,
+      next_day_avg_inflammation: nextInfl,
+      baseline_avg_inflammation: baseInfl,
+      inflammation_delta: inflDelta,
+      neutral_hint:
+        `Pacing-Spiegel (t+24h): Nach Tagen mit niedriger Energie (<=4/10) und moderater/intensiver ` +
+        `Aktivität lag am Folgetag dein Schmerzscore im Schnitt ${formatSigned(painDelta, 1)} Punkte und dein ` +
+        `Entzündungsscore ${formatSigned(inflDelta, 1)} Punkte im Vergleich zur übrigen Baseline (n=${nCount} Tage).`,
+    };
   }
 
   function generateClientDemoData(referenceDateStr = null) {
@@ -602,6 +729,11 @@
         peak_pain_score: 9,
         body_locations: ["Unterleib zentriert", "Rücken lendenübergreifend"],
         applied_measures: ["Wärmflasche", "Kamillentee", "Flachlegen"],
+        measure_ratings: {
+          "Wärmflasche": "strong",
+          "Kamillentee": "some",
+          "Flachlegen": "strong",
+        },
         notes: "Starker Schub am Morgen während der späten Lutealphase.",
       },
       {
@@ -612,6 +744,11 @@
         peak_pain_score: 8,
         body_locations: ["Unterleib rechts", "Beckenboden"],
         applied_measures: ["Wärmepflaster", "Atemübung", "Kurzer Spaziergang danach"],
+        measure_ratings: {
+          "Wärmepflaster": "strong",
+          "Atemübung": "some",
+          "Kurzer Spaziergang danach": "none",
+        },
         notes: "Deutliches Ziehen am Nachmittag, mit Wärme gut begleitet.",
       },
       {
@@ -622,6 +759,11 @@
         peak_pain_score: 9,
         body_locations: ["Unterleib komplett", "Unterer Rücken", "Oberschenkel"],
         applied_measures: ["Wärmflasche", "Fencheltee", "Beine hochlagern"],
+        measure_ratings: {
+          "Wärmflasche": "strong",
+          "Fencheltee": "some",
+          "Beine hochlagern": "strong",
+        },
         notes: "Stärkeres Druckgefühl am ersten Zyklustag.",
       },
     ];
@@ -895,16 +1037,42 @@
           active: true,
         },
       ],
+      flare_recipes: [
+        {
+          id: "rec_1",
+          title: "Warmes Hafer-Kurkuma-Porridge",
+          prep_minutes: 5,
+          cycle_phase_hint: "Menstruation & Schubtage",
+          notes: "Zarte Haferflocken mit warmem Wasser oder Haferdrink, Prise Kurkuma und Zimt.",
+        },
+        {
+          id: "rec_2",
+          title: "Milde Fenchel-Gemüsesuppe",
+          prep_minutes: 8,
+          cycle_phase_hint: "Lutealphase",
+          notes: "Pürierte Fenchel-Karotten-Suppe mit etwas Olivenöl, leicht verdaulich.",
+        },
+        {
+          id: "rec_3",
+          title: "Basmatireis mit gedünsteter Zucchini",
+          prep_minutes: 10,
+          cycle_phase_hint: "Alle Phasen",
+          notes: "Wenig gewürzt, warm serviert für entscheidungsfreie Tage.",
+        },
+      ],
     };
   }
 
   global.EndoLogic = {
     PHASE_LABELS_DE,
+    getLocalIsoDate,
     analyzeLagCorrelations,
     determineCyclePhase,
     calculateCycleStats,
     evaluateExperiment,
     getAnnualHeatmapData,
+    summarizeMeasureEffectiveness,
+    analyzePacingPatterns,
     generateClientDemoData,
   };
 })(window);

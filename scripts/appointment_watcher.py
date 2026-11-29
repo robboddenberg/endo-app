@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
+import socket
 import sys
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -17,6 +19,55 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from backend.app.storage import StorageEngine
+
+
+def is_safe_public_url(url: str) -> bool:
+    """Prueft URL auf http/https und blockiert Loopback-, Link-Local- und private IP-Ziele (SSRF-Schutz)."""
+    if not url:
+        return False
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain"):
+        return False
+
+    try:
+        ip_literal = ipaddress.ip_address(host)
+        if (
+            ip_literal.is_private
+            or ip_literal.is_loopback
+            or ip_literal.is_link_local
+            or ip_literal.is_multicast
+            or ip_literal.is_reserved
+            or ip_literal.is_unspecified
+        ):
+            return False
+        return True
+    except ValueError:
+        pass
+
+    try:
+        addr_info = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except OSError:
+        return False
+
+    for entry in addr_info:
+        ip_str = entry[4][0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            return False
+    return True
 
 
 class BaseAppointmentProvider(ABC):
@@ -50,18 +101,22 @@ class DirectBookingLinkProvider(BaseAppointmentProvider):
         if not is_valid_url:
             note = "Keine gueltige Buchungs-URL im Suchprofil hinterlegt."
         elif self.verify_http:
-            try:
-                resp = requests.head(booking_url, timeout=self.timeout, allow_redirects=True)
-                http_status = resp.status_code
-                reachable = resp.status_code < 400
-                note = (
-                    f"Buchungsseite erreichbar (HTTP {resp.status_code})."
-                    if reachable
-                    else f"Buchungsseite meldete HTTP {resp.status_code}."
-                )
-            except requests.RequestException as exc:
+            if not is_safe_public_url(booking_url):
                 reachable = False
-                note = f"Verbindungspruefung nicht moeglich: {exc}"
+                note = "Verbindungspruefung aus Sicherheitsgruenden blockiert (lokale oder private Zieladresse)."
+            else:
+                try:
+                    resp = requests.head(booking_url, timeout=self.timeout, allow_redirects=False)
+                    http_status = resp.status_code
+                    reachable = resp.status_code < 400
+                    note = (
+                        f"Buchungsseite erreichbar (HTTP {resp.status_code})."
+                        if reachable
+                        else f"Buchungsseite meldete HTTP {resp.status_code}."
+                    )
+                except requests.RequestException as exc:
+                    reachable = False
+                    note = f"Verbindungspruefung nicht moeglich: {exc}"
 
         return {
             "profile_id": profile.get("id"),

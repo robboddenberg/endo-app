@@ -271,6 +271,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
             9,
             ["Unterleib zentriert", "Rücken lendenübergreifend"],
             ["Wärmflasche", "Kamillentee", "Flachlegen"],
+            {"Wärmflasche": "strong", "Kamillentee": "some", "Flachlegen": "strong"},
             "Starker Schub am Morgen während der späten Lutealphase.",
         ),
         (
@@ -280,6 +281,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
             8,
             ["Unterleib rechts", "Beckenboden"],
             ["Wärmepflaster", "Atemübung", "Kurzer Spaziergang danach"],
+            {"Wärmepflaster": "strong", "Atemübung": "some", "Kurzer Spaziergang danach": "none"},
             "Deutliches Ziehen am Nachmittag, mit Wärme gut begleitet.",
         ),
         (
@@ -289,12 +291,13 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
             9,
             ["Unterleib komplett", "Unterer Rücken", "Oberschenkel"],
             ["Wärmflasche", "Fencheltee", "Beine hochlagern"],
+            {"Wärmflasche": "strong", "Fencheltee": "some", "Beine hochlagern": "strong"},
             "Stärkeres Druckgefühl am ersten Zyklustag.",
         ),
     ]
     for flare_num, (day_idx, details) in enumerate(zip(flare_indices, flare_details), start=1):
         d_iso = (start_date + timedelta(days=day_idx)).isoformat()
-        start_t, end_t, init_p, peak_p, locs, measures, note = details
+        start_t, end_t, init_p, peak_p, locs, measures, ratings, note = details
         flare_ups.append(
             {
                 "id": f"flare_{d_iso}_{flare_num:02d}",
@@ -304,6 +307,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
                 "peak_pain_score": peak_p,
                 "body_locations": locs,
                 "applied_measures": measures,
+                "measure_ratings": ratings,
                 "notes": note,
             }
         )
@@ -489,6 +493,30 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
         },
     ]
 
+    flare_recipes: List[Dict[str, Any]] = [
+        {
+            "id": "rec_1",
+            "title": "Warmes Hafer-Kurkuma-Porridge",
+            "prep_minutes": 5,
+            "cycle_phase_hint": "Menstruation & Schubtage",
+            "notes": "Zarte Haferflocken mit warmem Wasser oder Haferdrink, Prise Kurkuma und Zimt.",
+        },
+        {
+            "id": "rec_2",
+            "title": "Milde Fenchel-Gemüsesuppe",
+            "prep_minutes": 8,
+            "cycle_phase_hint": "Lutealphase",
+            "notes": "Pürierte Fenchel-Karotten-Suppe mit etwas Olivenöl, leicht verdaulich.",
+        },
+        {
+            "id": "rec_3",
+            "title": "Basmatireis mit gedünsteter Zucchini",
+            "prep_minutes": 10,
+            "cycle_phase_hint": "Alle Phasen",
+            "notes": "Wenig gewürzt, warm serviert für entscheidungsfreie Tage.",
+        },
+    ]
+
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
     return {
@@ -533,6 +561,7 @@ def generate_initial_data(reference_date: Optional[date] = None) -> Dict[str, An
         "doctor_questions": doctor_questions,
         "studies": [dict(item) for item in CURATED_STUDIES],
         "appointment_profiles": appointment_profiles,
+        "flare_recipes": flare_recipes,
     }
 
 

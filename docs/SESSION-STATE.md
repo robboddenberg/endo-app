@@ -1,20 +1,26 @@
 # Session-State: Endo-App
 
-Letzte Aktualisierung: 2026-11-23
-Aktueller Status: Alle Phasen 1 bis 8 abgeschlossen und live auf GitHub Pages veroeffentlicht.
+Letzte Aktualisierung: 2026-11-29
+Aktueller Status: Qualitaets-, Security- und Feature-Upgrade durch das Agenten- und Skill-Team abgeschlossen (`12 passed` in `pytest`, noch lokal vor einem optionalen GitHub-Sync).
 
-## Live-URLs & Repository
+## Durchgefuehrte Team-Pruefungen
+- **Goldfish Code & UX Review (`goldfish-spec-review` / `canvas-engineering-workflow`):** Pruefte A11y, Dual-Mode-Sync, Python/JS-Paritaet und Doku-Drift.
+- **Adversarial Security Audit (`adversarial-security-audit`):** 100 % Coverage-Ledger ueber Backend, Client-DOM, PIN-Schutz, Importer und Skripte.
+
+## Umgesetzte Security-Haertungen & Bugfixes
+1. **DOM-XSS / URL-Allowlist:** `sanitizeExternalUrl()` in `docs/js/components/charts.js` sowie `@field_validator("booking_url")` in `backend/app/main.py` lassen ausschliesslich `http://` und `https://` zu.
+2. **PIN-Gate & PBKDF2-Hashing:** `init()` in `docs/js/app.js` sperrt `<main>` und `<nav>` (`inert`) und leert `#print-dossier-root` bereits vor dem Rendern; `window.endoApp` wird nicht mehr exponiert. `docs/js/db.js` nutzt PBKDF2-SHA-256 (`100.000` Iterationen, zufaelliger 16-Byte Salt) mit progressivem Fehlversuchs-Backoff. `GET /api/export` und `exportAsJsonFile()` geben keinen `pin_hash` aus.
+3. **Import- & Settings-Haertung:** `SettingsUpdatePayload` (`extra="forbid"`), strikte Objekt-Pruefung in `StorageEngine.normalize_state()` und `EndoDB.normalizeClientState()`, 5-MB-Dateilimit und Reset des File-Inputs.
+4. **Dual-Mode-Sync & 409-Schutz:** `EndoDB.saveState()` nutzt eine serielle Schreib-Queue, sendet `?if_revision=` an `/api/import` und meldet 409-Konflikte. `EndoDB.init()` ueberschreibt neuere lokale Offline-Daten nicht mehr still mit aelteren Serverdaten.
+5. **SSRF-Schutz:** `is_safe_public_url()` in `scripts/appointment_watcher.py` blockiert Loopback-, Link-Local- und private IP-Ziele sowie automatische Redirects bei `--verify-http`.
+6. **Tages-Log & Zeitzonen-Fixes:** Lokales Datum (`getLocalIsoDate()`), automatisches Nachladen bei Datumswechsel (`loadDateIntoForm()`), Erhalt von `nutrition_note`/`wellbeing_note`, erweiterte `digestion_score`-Erkennung, Loesch-/Abschliessen-Buttons fuer Flare-Ups und Experimente, sowie A11y (`role="tablist"`, `:focus-visible`, `Escape`-Schliessen, >= 44px Touch-Targets, WCAG-Kontrast).
+
+## Neue Features (MDR-konform & im Beige-Farbsystem)
+1. **Wirkungs-Check fuer Akut-Helfer:** 1-Tap Entlastungs-Bewertung (`Gar nicht` / `Etwas` / `Deutlich`) im Akut-Modal und rein beschreibende Auswertung in Tab "Muster" (`summarize_measure_effectiveness` / `summarizeMeasureEffectiveness`) sowie im Arzt-Dossier.
+2. **Interaktiver 7-Tage-Streifen, klickbare Heatmap & Zyklustag-Kurve:** Direktes Springen und Nachtragen einzelner Tage im Tab "Heute" und ueber Heatmap-Zellen, plus HTML5-Canvas-Verlaufskurve fuer Schmerz & Energie pro Zyklustag (`renderCycleCompassCanvas`).
+3. **Energie- & Pacing-Spiegel + 5-Minuten-Schub-Kueche:** Rein korrelative `t+24h`-Auswertung nach belastungsreichen Tagen mit niedriger Energie (`analyze_pacing_patterns` / `analyzePacingPatterns`) sowie eine persoenliche Merkliste fuer schnelle Gerichte (`/api/recipes`, Tab "Muster" und ausklappbar im Akut-Modal).
+
+## Live-URLs (vor aktuellem lokalen Upgrade)
 - **GitHub Pages App-URL (PWA):** https://robboddenberg.github.io/endo-app/
-- **Nutzerhandbuch (Live):** https://robboddenberg.github.io/endo-app/handbuch.html
-- **GitHub Repository:** https://github.com/robboddenberg/endo-app
-- **Datenschutz-Status:** `data/` und `secrets/` sind strikt via `.gitignore` ausgeschlossen (`0` persönliche Datendateien im Repository). Alle Eingaben in der Live-PWA bleiben lokal in der `IndexedDB` des jeweiligen Endgeraets.
-
-## Abgeschlossene Phasen (1 bis 8)
-- **Phase 1:** Struktur, `.gitignore`, `.env.example`, `requirements.txt`, `pytest.ini`, `README.md`.
-- **Phase 2:** 90-Tage Demo-Daten-Generator (`scripts/build_initial_data.py`).
-- **Phase 3:** Backend (`backend/app/storage.py`, `backend/app/logic.py`, `backend/app/main.py`) sowie `scripts/study_radar.py` und `scripts/appointment_watcher.py`.
-- **Phase 4:** Automatisierte `pytest`-Suite (`tests/test_storage.py`, `tests/test_logic.py`, `tests/test_api.py`).
-- **Phase 5:** Mobile-First PWA im ruhigen Beige-Farbsystem (`docs/css/style.css`, `docs/js/logic_client.js`, `docs/js/db.js`, `docs/js/components/charts.js`, `docs/js/app.js`, `docs/index.html`, `docs/handbuch.html`, `docs/manifest.json`, `docs/sw.js`).
-- **Phase 6:** `@media print` Arzttermin-Dossier Engine (1-Klick PDF-/Druck-Bericht).
-- **Phase 7:** Deployment-Skripte (`start.ps1`, `start.sh`, `Dockerfile`, `docker-compose.yml`, `scripts/build_github_pages.py`, PNG Touch-Icons 180/192/512px, `.nojekyll` und Root-Spiegelung).
-- **Phase 8:** 8-Rollen-QA-Abnahme (`9 passed` in `pytest`) und Live-Schaltung auf GitHub Pages.
+- **Repository:** https://github.com/robboddenberg/endo-app
+- **Hinweis:** Alle Aenderungen wurden lokal in `docs/` und im Root (`scripts/build_github_pages.py`) aktualisiert und mit `pytest` (`12 passed`) verifiziert. Fuer die Live-Schaltung auf GitHub Pages steht als naechster Schritt ein Sync ueber `D:\G-Drive\Canvas\sync-github.ps1` an.

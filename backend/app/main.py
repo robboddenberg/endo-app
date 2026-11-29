@@ -5,18 +5,21 @@ import os
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .logic import (
     analyze_lag_correlations,
+    analyze_pacing_patterns,
     calculate_cycle_stats,
     determine_cycle_phase,
     evaluate_experiment,
     get_annual_heatmap_data,
+    summarize_measure_effectiveness,
 )
 from .storage import RevisionConflictError, StorageCorruptedError, StorageEngine
 
@@ -162,6 +165,38 @@ class AppointmentProfilePayload(BaseModel):
     radius_km: int = Field(default=15, ge=1, le=200)
     booking_url: str = ""
     active: bool = True
+
+    @field_validator("booking_url")
+    @classmethod
+    def validate_booking_url(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            raise ValueError("booking_url muss eine gueltige http- oder https-URL sein.")
+        return cleaned
+
+
+class FlareRecipePayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    title: str = Field(min_length=1, max_length=140)
+    prep_minutes: int = Field(default=5, ge=1, le=120)
+    cycle_phase_hint: str = Field(default="alle", max_length=40)
+    notes: str = Field(default="", max_length=500)
+
+
+class SettingsUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cycle_average_length: Optional[int] = Field(default=None, ge=15, le=60)
+    theme_mode: Optional[str] = Field(default=None, pattern="^(light|dark)$")
+    pin_enabled: Optional[bool] = None
+    pin_hash: Optional[str] = Field(default=None, max_length=256)
+    custom_fields: Optional[List[Dict[str, Any]]] = None
+    study_radar: Optional[Dict[str, Any]] = None
 
 
 def _upsert_by_id(items: List[Dict[str, Any]], new_item: Dict[str, Any], prefix: str) -> Dict[str, Any]:
@@ -555,15 +590,51 @@ def get_settings(request: Request) -> Dict[str, Any]:
 @app.put("/api/settings")
 def update_settings(
     request: Request,
-    payload: Dict[str, Any] = Body(...),
+    payload: SettingsUpdatePayload,
     if_revision: Optional[int] = Query(default=None),
 ) -> Dict[str, Any]:
     storage = get_storage(request)
     state = storage.load()
     current_settings = state.setdefault("settings", {})
-    current_settings.update(payload)
+    patch = payload.model_dump(exclude_none=True)
+    current_settings.update(patch)
     saved = storage.save(state, if_revision=if_revision)
     return {"settings": saved["settings"], "revision": saved["revision"]}
+
+
+# --- 5-Minuten-Schub-Kueche (Rezepte) ---
+@app.get("/api/recipes")
+def list_recipes(request: Request) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    return {"items": state.get("flare_recipes", []), "revision": state.get("revision", 0)}
+
+
+@app.post("/api/recipes")
+def upsert_recipe(
+    request: Request,
+    payload: FlareRecipePayload,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    item = _upsert_by_id(state.setdefault("flare_recipes", []), payload.model_dump(), "rec")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"item": item, "revision": saved["revision"]}
+
+
+@app.delete("/api/recipes/{recipe_id}")
+def delete_recipe(
+    request: Request,
+    recipe_id: str,
+    if_revision: Optional[int] = Query(default=None),
+) -> Dict[str, Any]:
+    storage = get_storage(request)
+    state = storage.load()
+    if not _delete_by_id(state.setdefault("flare_recipes", []), recipe_id):
+        raise HTTPException(status_code=404, detail=f"Rezept '{recipe_id}' nicht gefunden.")
+    saved = storage.save(state, if_revision=if_revision)
+    return {"deleted_id": recipe_id, "revision": saved["revision"]}
 
 
 # --- Analyse-Endpunkte ---
@@ -575,10 +646,13 @@ def analysis_correlations(
     storage = get_storage(request)
     state = storage.load()
     logs = state.get("daily_logs", [])
+    flares = state.get("flare_ups", [])
     avg_len = int(state.get("settings", {}).get("cycle_average_length", 28))
     return {
         "correlations": analyze_lag_correlations(logs, min_occurrences=min_occurrences),
         "cycle_stats": calculate_cycle_stats(logs, cycle_average_length=avg_len),
+        "measure_effectiveness": summarize_measure_effectiveness(flares),
+        "pacing_summary": analyze_pacing_patterns(logs, min_occurrences=min_occurrences),
         "disclaimer": "Hinweis: Alle Auswertungen sind rein beschreibende Beobachtungen ohne medizinische Diagnosefunktion.",
     }
 
@@ -608,7 +682,12 @@ def analysis_cycle(request: Request) -> Dict[str, Any]:
 @app.get("/api/export")
 def export_data(request: Request) -> Dict[str, Any]:
     storage = get_storage(request)
-    return storage.load()
+    state = storage.load()
+    # PIN-Hash niemals ueber JSON-Exporte ausgeben
+    if isinstance(state.get("settings"), dict):
+        state["settings"]["pin_hash"] = None
+        state["settings"]["pin_enabled"] = False
+    return state
 
 
 @app.post("/api/import")
@@ -624,7 +703,14 @@ def import_data(
     if "data" in payload and isinstance(payload["data"], dict) and "daily_logs" not in payload:
         data_body = payload["data"]
         if effective_revision is None and "if_revision" in payload:
-            effective_revision = payload.get("if_revision")
+            raw_rev = payload.get("if_revision")
+            if raw_rev is not None:
+                if isinstance(raw_rev, bool):
+                    raise HTTPException(status_code=422, detail="if_revision muss eine Ganzzahl sein.")
+                try:
+                    effective_revision = int(raw_rev)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(status_code=422, detail="if_revision muss eine Ganzzahl sein.") from exc
 
     try:
         normalized = StorageEngine.normalize_state(data_body)

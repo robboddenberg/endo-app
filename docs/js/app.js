@@ -26,6 +26,14 @@
     "verspannt",
   ];
 
+  const UNRUHIG_DIGESTION_TAGS = new Set([
+    "blähbauch",
+    "träge",
+    "krämpfe",
+    "unruhig",
+    "verspannt",
+  ]);
+
   const FLARE_LOCATIONS = [
     "Unterleib zentriert",
     "Unterleib links",
@@ -53,11 +61,23 @@
     diagnostic_gap: "Diagnostik-Lücke",
   };
 
+  const RATING_LABELS = {
+    strong: "Deutlich",
+    some: "Etwas",
+    none: "Gar nicht",
+  };
+
+  const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
   class EndoAppController {
     constructor() {
       this.db = new global.EndoDB();
       this.state = null;
+      this.isLocked = false;
+      this.pinFailedAttempts = 0;
+      this.pinLockoutUntil = 0;
       this.activeTab = "heute";
+      this.selectedDate = global.EndoLogic.getLocalIsoDate();
       this.ampelFilter = "all";
       this.ampelSearch = "";
       this.studyClusterFilter = "all";
@@ -67,17 +87,55 @@
       this.selectedDigestionTags = new Set(["regelmäßig"]);
       this.selectedFlareLocations = new Set(["Unterleib zentriert"]);
       this.selectedFlareMeasures = new Set(["Wärmflasche", "Flachlegen & Ruhe"]);
+      this.currentMeasureRatings = {
+        "Wärmflasche": "strong",
+        "Flachlegen & Ruhe": "some",
+      };
       this.focusMode = false;
+      this.lastFocusedBeforeModal = null;
     }
 
     async init() {
       this.state = await this.db.init();
       this.applyTheme((this.state.settings && this.state.settings.theme_mode) || "light");
       this.bindGlobalEvents();
+      this.registerServiceWorker();
+
+      const storedHash = this.db.getStoredPinHash(this.state);
+      if (storedHash) {
+        this.lockAppWithPinModal();
+      } else {
+        this.unlockAndRender();
+      }
+    }
+
+    lockAppWithPinModal() {
+      this.isLocked = true;
+      const mainEl = document.getElementById("app-main");
+      const navEl = document.getElementById("bottom-tab-nav");
+      const printEl = document.getElementById("print-dossier-root");
+      if (mainEl) mainEl.inert = true;
+      if (navEl) navEl.inert = true;
+      if (printEl) printEl.innerHTML = "";
+
+      const modal = document.getElementById("pin-lock-modal");
+      if (modal) modal.classList.add("open");
+      const inp = document.getElementById("pin-unlock-input");
+      if (inp) inp.focus();
+    }
+
+    unlockAndRender() {
+      this.isLocked = false;
+      const mainEl = document.getElementById("app-main");
+      const navEl = document.getElementById("bottom-tab-nav");
+      if (mainEl) mainEl.inert = false;
+      if (navEl) navEl.inert = false;
+
+      const modal = document.getElementById("pin-lock-modal");
+      if (modal) modal.classList.remove("open");
+
       this.prefillTodayForm();
       this.renderAll();
-      this.checkPinGateOnStart();
-      this.registerServiceWorker();
     }
 
     registerServiceWorker() {
@@ -101,6 +159,7 @@
       const btn = document.getElementById("btn-focus-toggle");
       if (btn) {
         btn.textContent = this.focusMode ? "Fokus: An" : "Fokus";
+        btn.setAttribute("aria-pressed", String(this.focusMode));
         btn.classList.toggle("btn-primary", this.focusMode);
       }
     }
@@ -111,19 +170,62 @@
         el.classList.toggle("active", el.id === `tab-${tabName}`);
       });
       document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
+        const isActive = btn.getAttribute("data-tab") === tabName;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
       });
-      if (tabName === "muster") {
+      if (tabName === "heute") {
+        this.renderHeuteTab();
+      } else if (tabName === "muster") {
         this.renderMusterTab();
       } else if (tabName === "tresor") {
         this.renderTresorTab();
       }
     }
 
+    async persistState(toastMessage = null) {
+      this.state = await this.db.saveState(this.state);
+      this.updateModeBadge();
+      if (this.db.lastSyncStatus && this.db.lastSyncStatus.conflict) {
+        this.showToast(
+          "Hinweis: Server-Revision abgewichen (HTTP 409). Lokal gespeichert, bitte bei Bedarf abgleichen."
+        );
+        return false;
+      }
+      if (toastMessage) {
+        this.showToast(toastMessage);
+      }
+      return true;
+    }
+
     prefillTodayForm() {
-      const logs = (this.state.daily_logs || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-      const latest = logs.length ? logs[logs.length - 1] : null;
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = global.EndoLogic.getLocalIsoDate();
+      this.loadDateIntoForm(todayIso);
+    }
+
+    loadDateIntoForm(targetIso) {
+      const cleanDate = targetIso || global.EndoLogic.getLocalIsoDate();
+      this.selectedDate = cleanDate;
+
+      const logs = (this.state.daily_logs || [])
+        .slice()
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const exactLog = logs.find((x) => x.date === cleanDate) || null;
+      const latestLog = logs.length ? logs[logs.length - 1] : null;
+      const avgLen = (this.state.settings && this.state.settings.cycle_average_length) || 28;
+
+      let suggestedCycleDay = 1;
+      if (exactLog) {
+        suggestedCycleDay = exactLog.cycle_day || 1;
+      } else if (latestLog && latestLog.date) {
+        const msPerDay = 86400000;
+        const dLatest = new Date(`${latestLog.date}T00:00:00Z`).getTime();
+        const dTarget = new Date(`${cleanDate}T00:00:00Z`).getTime();
+        const diffDays = Math.round((dTarget - dLatest) / msPerDay);
+        if (Number.isFinite(diffDays)) {
+          suggestedCycleDay = ((((Number(latestLog.cycle_day || 1) - 1 + diffDays) % avgLen) + avgLen) % avgLen) + 1;
+        }
+      }
 
       const dateInput = document.getElementById("log-date");
       const cycleInput = document.getElementById("log-cycle-day");
@@ -134,22 +236,32 @@
       const intensityInput = document.getElementById("log-activity-intensity");
       const noteInput = document.getElementById("log-general-note");
 
-      if (dateInput) dateInput.value = latest ? latest.date : todayIso;
-      if (cycleInput) cycleInput.value = latest ? latest.cycle_day : 14;
-      if (painInput) painInput.value = latest ? latest.pain_score : 3;
-      if (inflInput) inflInput.value = latest ? latest.inflammation_score : 3;
-      if (energyInput) energyInput.value = latest ? latest.energy_score : 7;
-      if (activityInput) activityInput.value = latest ? latest.activity_type || "Spaziergang" : "Spaziergang";
-      if (intensityInput) intensityInput.value = latest ? latest.activity_intensity || "mild" : "mild";
-      if (noteInput) noteInput.value = latest ? latest.general_note || "" : "";
+      if (dateInput) dateInput.value = cleanDate;
+      if (cycleInput) cycleInput.value = suggestedCycleDay;
+      if (painInput) painInput.value = exactLog ? exactLog.pain_score : 2;
+      if (inflInput) inflInput.value = exactLog ? exactLog.inflammation_score : 2;
+      if (energyInput) energyInput.value = exactLog ? exactLog.energy_score : 6;
+      if (activityInput) activityInput.value = exactLog ? exactLog.activity_type || "Spaziergang" : "Spaziergang";
+      if (intensityInput) intensityInput.value = exactLog ? exactLog.activity_intensity || "mild" : "mild";
+      if (noteInput) noteInput.value = exactLog ? exactLog.general_note || "" : "";
 
-      if (latest && Array.isArray(latest.nutrition_tags)) {
-        this.selectedNutritionTags = new Set(latest.nutrition_tags);
+      if (exactLog && Array.isArray(exactLog.nutrition_tags)) {
+        this.selectedNutritionTags = new Set(exactLog.nutrition_tags);
+      } else {
+        this.selectedNutritionTags = new Set(["antientzündlich", "warmes Frühstück"]);
       }
-      if (latest && Array.isArray(latest.digestion_tags)) {
-        this.selectedDigestionTags = new Set(latest.digestion_tags);
+
+      if (exactLog && Array.isArray(exactLog.digestion_tags)) {
+        this.selectedDigestionTags = new Set(exactLog.digestion_tags);
+      } else {
+        this.selectedDigestionTags = new Set(["regelmäßig"]);
       }
+
       this.updateSliderBadges();
+      this.renderTagSelector("nutrition-tag-cloud", NUTRITION_PRESET_TAGS, this.selectedNutritionTags);
+      this.renderTagSelector("digestion-tag-cloud", DIGESTION_PRESET_TAGS, this.selectedDigestionTags);
+      this.renderCustomFieldsInputs(exactLog);
+      this.renderWeekStrip();
     }
 
     updateSliderBadges() {
@@ -180,6 +292,7 @@
     }
 
     renderAll() {
+      if (this.isLocked) return;
       this.updateModeBadge();
       this.renderHeuteTab();
       this.renderMusterTab();
@@ -217,20 +330,71 @@
       if (energyAvgEl) energyAvgEl.textContent = pAvg ? `${pAvg.avg_energy.toFixed(1)}` : "0.0";
       if (impulseEl) impulseEl.textContent = stats.daily_impulse;
 
+      global.EndoCharts.renderCycleCompassCanvas(
+        document.getElementById("cycle-compass-canvas"),
+        stats
+      );
+
+      this.renderWeekStrip();
       this.renderTagSelector("nutrition-tag-cloud", NUTRITION_PRESET_TAGS, this.selectedNutritionTags);
       this.renderTagSelector("digestion-tag-cloud", DIGESTION_PRESET_TAGS, this.selectedDigestionTags);
-      this.renderCustomFieldsInputs();
+      const curLog = logs.find((x) => x.date === this.selectedDate) || null;
+      this.renderCustomFieldsInputs(curLog);
       this.renderRecentFlaresSummary();
     }
 
-    renderTagSelector(containerId, allTags, selectedSet) {
+    renderWeekStrip() {
+      const container = document.getElementById("week-strip-heute");
+      if (!container) return;
+
+      const todayIso = global.EndoLogic.getLocalIsoDate();
+      const baseDt = new Date(`${todayIso}T00:00:00`);
+      const logsByDate = new Map();
+      (this.state.daily_logs || []).forEach((l) => logsByDate.set(l.date, l));
+
+      const weekdays = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+      const pills = [];
+      for (let offset = 6; offset >= 0; offset--) {
+        const dt = new Date(baseDt.getTime() - offset * 86400000);
+        const iso = global.EndoLogic.getLocalIsoDate(dt);
+        const dayNum = iso.slice(8, 10);
+        const wd = weekdays[dt.getDay()];
+        const found = logsByDate.get(iso);
+        let bucket = 0;
+        if (found) {
+          const maxScore = Math.max(Number(found.pain_score || 0), Number(found.inflammation_score || 0));
+          bucket = maxScore <= 0 ? 0 : maxScore <= 3 ? 1 : maxScore <= 6 ? 2 : 3;
+        }
+        const isSelected = iso === this.selectedDate;
+        const label = `${wd} ${dayNum}.${iso.slice(5, 7)}. ${found ? `(Schmerz ${found.pain_score}/10)` : "(kein Eintrag)"}`;
+        pills.push(`
+          <button type="button" class="week-day-pill ${isSelected ? "selected" : ""}" data-week-date="${iso}" aria-pressed="${isSelected}" aria-label="${global.EndoCharts.escapeHtml(label)}">
+            <span>${wd}</span>
+            <span>${dayNum}</span>
+            <span class="week-day-dot" data-bucket="${bucket}" aria-hidden="true"></span>
+          </button>
+        `);
+      }
+
+      container.innerHTML = pills.join("");
+      container.querySelectorAll("[data-week-date]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const iso = btn.getAttribute("data-week-date");
+          if (iso) this.loadDateIntoForm(iso);
+        });
+      });
+    }
+
+    renderTagSelector(containerId, allTags, selectedSet, highlightedTags = new Set()) {
       const container = document.getElementById(containerId);
       if (!container) return;
       const union = Array.from(new Set([...allTags, ...Array.from(selectedSet)]));
       container.innerHTML = union
         .map((tag) => {
           const isSel = selectedSet.has(tag);
-          return `<button type="button" class="tag-chip ${isSel ? "selected" : ""}" data-tag="${global.EndoCharts.escapeHtml(tag)}">${global.EndoCharts.escapeHtml(tag)}</button>`;
+          const isTop = highlightedTags.has(tag);
+          const label = isTop ? `${tag} (Top-Helfer)` : tag;
+          return `<button type="button" class="tag-chip ${isSel ? "selected" : ""}" aria-pressed="${isSel}" data-tag="${global.EndoCharts.escapeHtml(tag)}">${global.EndoCharts.escapeHtml(label)}</button>`;
         })
         .join("");
 
@@ -239,12 +403,15 @@
           const t = btn.getAttribute("data-tag");
           if (selectedSet.has(t)) selectedSet.delete(t);
           else selectedSet.add(t);
-          this.renderTagSelector(containerId, allTags, selectedSet);
+          this.renderTagSelector(containerId, allTags, selectedSet, highlightedTags);
+          if (containerId === "flare-measures-cloud") {
+            this.renderFlareMeasureRatings();
+          }
         });
       });
     }
 
-    renderCustomFieldsInputs() {
+    renderCustomFieldsInputs(targetLog = null) {
       const container = document.getElementById("custom-fields-form-area");
       if (!container) return;
       const fields = ((this.state.settings && this.state.settings.custom_fields) || []).filter(
@@ -255,16 +422,14 @@
         return;
       }
 
-      const logs = this.state.daily_logs || [];
-      const latest = logs.length ? logs[logs.length - 1] : null;
-      const latestCustom = (latest && latest.custom_values) || {};
+      const targetCustom = (targetLog && targetLog.custom_values) || {};
 
       container.innerHTML = fields
         .map((f) => {
           const id = global.EndoCharts.escapeHtml(f.id);
           const label = global.EndoCharts.escapeHtml(f.label);
           if (f.type === "boolean") {
-            const checked = Boolean(latestCustom[f.id]) ? "checked" : "";
+            const checked = Boolean(targetCustom[f.id]) ? "checked" : "";
             return `
               <div class="form-group">
                 <label class="form-label" for="cf_input_${id}">
@@ -273,12 +438,12 @@
                 </label>
               </div>`;
           }
-          const val = latestCustom[f.id] !== undefined ? Number(latestCustom[f.id]) : 2;
+          const val = targetCustom[f.id] !== undefined ? Number(targetCustom[f.id]) : 2;
           return `
             <div class="form-group">
-              <div class="form-label">
+              <label class="form-label" for="cf_input_${id}">
                 <span>${label} (0 bis 10)</span>
-              </div>
+              </label>
               <input type="number" min="0" max="10" class="input" id="cf_input_${id}" data-cf-id="${id}" data-cf-type="scale_10" value="${val}" />
             </div>`;
         })
@@ -288,7 +453,7 @@
     renderRecentFlaresSummary() {
       const container = document.getElementById("recent-flares-list");
       if (!container) return;
-      const flares = (this.state.flare_ups || []).slice(0, 3);
+      const flares = (this.state.flare_ups || []).slice(0, 5);
       if (!flares.length) {
         container.innerHTML = `<p class="card-subtitle">Keine protokollierten Akut-Schübe.</p>`;
         return;
@@ -304,16 +469,32 @@
                 <div class="list-row-title">${global.EndoCharts.escapeHtml(ts)} Uhr</div>
                 <div class="list-row-meta">Ort: ${global.EndoCharts.escapeHtml(locs || "-")} | geholfen: ${global.EndoCharts.escapeHtml(meas || "-")}</div>
               </div>
-              <span class="badge badge-red">Spitze ${global.EndoCharts.escapeHtml(f.peak_pain_score)}/10</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="badge badge-red">Spitze ${global.EndoCharts.escapeHtml(f.peak_pain_score)}/10</span>
+                <button type="button" class="btn btn-sm btn-ghost" data-del-flare="${global.EndoCharts.escapeHtml(f.id)}" aria-label="Schub-Eintrag vom ${global.EndoCharts.escapeHtml(ts)} löschen">&times;</button>
+              </div>
             </div>`;
         })
         .join("");
+
+      container.querySelectorAll("[data-del-flare]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-del-flare");
+          this.state.flare_ups = (this.state.flare_ups || []).filter((x) => x.id !== id);
+          await this.persistState("Schub-Eintrag entfernt.");
+          this.renderAll();
+        });
+      });
     }
 
     async saveDailyLogFromForm(event) {
       if (event) event.preventDefault();
-      const dateVal = document.getElementById("log-date").value || new Date().toISOString().slice(0, 10);
-      const cycleDay = Math.max(1, Math.min(60, Number(document.getElementById("log-cycle-day").value || 1)));
+      const dateVal =
+        document.getElementById("log-date").value || global.EndoLogic.getLocalIsoDate();
+      const cycleDay = Math.max(
+        1,
+        Math.min(60, Number(document.getElementById("log-cycle-day").value || 1))
+      );
       const painScore = Number(document.getElementById("log-pain").value || 0);
       const inflScore = Number(document.getElementById("log-infl").value || 0);
       const energyScore = Number(document.getElementById("log-energy").value || 5);
@@ -334,9 +515,16 @@
 
       const avgLen = (this.state.settings && this.state.settings.cycle_average_length) || 28;
       const phase = global.EndoLogic.determineCyclePhase(cycleDay, avgLen);
+      const logs = this.state.daily_logs || [];
+      const existingIdx = logs.findIndex((x) => x.id === `log_${dateVal}` || x.date === dateVal);
+      const existing = existingIdx >= 0 ? logs[existingIdx] : null;
+
+      const hasUnruhigTag = Array.from(this.selectedDigestionTags).some((t) =>
+        UNRUHIG_DIGESTION_TAGS.has(String(t).toLowerCase())
+      );
 
       const newLog = {
-        id: `log_${dateVal}`,
+        id: existing && existing.id ? existing.id : `log_${dateVal}`,
         date: dateVal,
         cycle_day: cycleDay,
         cycle_phase: phase,
@@ -344,18 +532,16 @@
         inflammation_score: inflScore,
         energy_score: energyScore,
         nutrition_tags: Array.from(this.selectedNutritionTags),
-        nutrition_note: "",
+        nutrition_note: existing && existing.nutrition_note ? existing.nutrition_note : "",
         activity_type: actType,
         activity_intensity: actIntensity,
-        digestion_score: this.selectedDigestionTags.has("blähbauch") ? "unruhig" : "normal",
+        digestion_score: hasUnruhigTag ? "unruhig" : "normal",
         digestion_tags: Array.from(this.selectedDigestionTags),
-        wellbeing_note: "",
+        wellbeing_note: existing && existing.wellbeing_note ? existing.wellbeing_note : "",
         general_note: note,
         custom_values: customValues,
       };
 
-      const logs = this.state.daily_logs || [];
-      const existingIdx = logs.findIndex((x) => x.id === newLog.id || x.date === newLog.date);
       if (existingIdx >= 0) {
         logs[existingIdx] = newLog;
       } else {
@@ -363,24 +549,102 @@
       }
       logs.sort((a, b) => String(a.date).localeCompare(String(b.date)));
       this.state.daily_logs = logs;
+      this.selectedDate = dateVal;
 
-      await this.db.saveState(this.state);
+      await this.persistState(`Tages-Log für ${dateVal} gespeichert.`);
       this.renderAll();
-      this.showToast(`Tages-Log für ${dateVal} gespeichert.`);
     }
 
     openFlareModal() {
       const modal = document.getElementById("flare-modal");
       if (!modal) return;
+      this.lastFocusedBeforeModal = document.activeElement;
+
+      const topMeasures = new Set(
+        (global.EndoLogic.summarizeMeasureEffectiveness
+          ? global.EndoLogic.summarizeMeasureEffectiveness(this.state.flare_ups || [])
+          : []
+        )
+          .filter((m) => m.strong_count > 0)
+          .slice(0, 3)
+          .map((m) => m.measure)
+      );
+
       this.renderTagSelector("flare-locations-cloud", FLARE_LOCATIONS, this.selectedFlareLocations);
-      this.renderTagSelector("flare-measures-cloud", FLARE_MEASURES, this.selectedFlareMeasures);
+      this.renderTagSelector(
+        "flare-measures-cloud",
+        FLARE_MEASURES,
+        this.selectedFlareMeasures,
+        topMeasures
+      );
+      this.renderFlareMeasureRatings();
+      this.renderModalRecipesPreview();
       this.updateSliderBadges();
       modal.classList.add("open");
+
+      const closeBtn = document.getElementById("btn-close-flare-modal");
+      if (closeBtn) closeBtn.focus();
     }
 
     closeFlareModal() {
       const modal = document.getElementById("flare-modal");
       if (modal) modal.classList.remove("open");
+      if (this.lastFocusedBeforeModal && typeof this.lastFocusedBeforeModal.focus === "function") {
+        this.lastFocusedBeforeModal.focus();
+        this.lastFocusedBeforeModal = null;
+      }
+    }
+
+    renderFlareMeasureRatings() {
+      const container = document.getElementById("flare-measure-ratings");
+      if (!container) return;
+      const selected = Array.from(this.selectedFlareMeasures);
+      if (!selected.length) {
+        container.innerHTML = `<p style="font-size:0.78rem;color:#B8AEA2;">Wähle oben eine Maßnahme aus, um bei Bedarf kurz die Entlastung festzuhalten.</p>`;
+        return;
+      }
+
+      container.innerHTML = selected
+        .map((m) => {
+          const curRating = this.currentMeasureRatings[m] || "some";
+          const buttons = ["none", "some", "strong"]
+            .map((key) => {
+              const isAct = curRating === key;
+              return `<button type="button" class="rating-btn ${isAct ? "active" : ""}" data-rate-measure="${global.EndoCharts.escapeHtml(m)}" data-rate-value="${key}" aria-pressed="${isAct}">${RATING_LABELS[key]}</button>`;
+            })
+            .join("");
+          return `
+            <div class="rating-row">
+              <span style="font-size:0.82rem;font-weight:600;color:#F5F1E8;">${global.EndoCharts.escapeHtml(m)}</span>
+              <div class="rating-group">${buttons}</div>
+            </div>`;
+        })
+        .join("");
+
+      container.querySelectorAll("[data-rate-measure]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const measure = btn.getAttribute("data-rate-measure");
+          const val = btn.getAttribute("data-rate-value");
+          this.currentMeasureRatings[measure] = val;
+          this.renderFlareMeasureRatings();
+        });
+      });
+    }
+
+    renderModalRecipesPreview() {
+      const container = document.getElementById("modal-recipes-preview");
+      if (!container) return;
+      const recipes = (this.state.flare_recipes || []).slice(0, 4);
+      if (!recipes.length) {
+        container.innerHTML = `Noch keine schnellen Gerichte in der Schub-Küche gespeichert.`;
+        return;
+      }
+      container.innerHTML = recipes
+        .map(
+          (r) =>
+            `<div style="margin-bottom:6px;"><strong>${global.EndoCharts.escapeHtml(r.title)}</strong> (${global.EndoCharts.escapeHtml(r.prep_minutes || 5)} Min): ${global.EndoCharts.escapeHtml(r.notes || "")}</div>`
+        )
+        .join("");
     }
 
     async saveFlareEpisode(event) {
@@ -390,28 +654,41 @@
       const notes = document.getElementById("flare-notes").value.trim();
       const nowIso = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 
+      const ratings = {};
+      this.selectedFlareMeasures.forEach((m) => {
+        ratings[m] = this.currentMeasureRatings[m] || "some";
+      });
+
       const flare = {
-        id: `flare_${nowIso.slice(0, 10)}_${Date.now().toString().slice(-4)}`,
+        id: `flare_${global.EndoLogic.getLocalIsoDate()}_${Date.now().toString().slice(-4)}`,
         start_timestamp: nowIso,
         end_timestamp: nowIso,
         initial_pain_score: initPain,
         peak_pain_score: Math.max(initPain, peakPain),
         body_locations: Array.from(this.selectedFlareLocations),
         applied_measures: Array.from(this.selectedFlareMeasures),
+        measure_ratings: ratings,
         notes: notes || "Akuter Schub über 1-Tap Notfall-Modus protokolliert.",
       };
 
       this.state.flare_ups = [flare, ...(this.state.flare_ups || [])];
-      await this.db.saveState(this.state);
+      await this.persistState("Akut-Schub inklusive Wirkungs-Check gespeichert.");
       this.closeFlareModal();
       this.renderAll();
-      this.showToast("Akut-Schub wurde im Tresor protokolliert.");
     }
 
     /* ==================== TAB 2: MUSTER ==================== */
     renderMusterTab() {
       const logs = this.state.daily_logs || [];
-      global.EndoCharts.renderAnnualHeatmap(document.getElementById("heatmap-grid"), logs);
+      global.EndoCharts.renderAnnualHeatmap(
+        document.getElementById("heatmap-grid"),
+        logs,
+        (clickedIso) => {
+          this.loadDateIntoForm(clickedIso);
+          this.switchTab("heute");
+          this.showToast(`Tag ${clickedIso} im Check-in geladen.`);
+        }
+      );
 
       const corrContainer = document.getElementById("correlations-list");
       if (corrContainer) {
@@ -448,8 +725,39 @@
         }
       }
 
+      this.renderPacingAndMeasures();
       this.renderAmpelSection();
+      this.renderRecipesSection();
       this.renderExperimentsSection();
+    }
+
+    renderPacingAndMeasures() {
+      const pacingBox = document.getElementById("pacing-summary-box");
+      if (pacingBox && global.EndoLogic.analyzePacingPatterns) {
+        const pacing = global.EndoLogic.analyzePacingPatterns(this.state.daily_logs || [], 3);
+        pacingBox.textContent = pacing.neutral_hint;
+      }
+
+      const measureList = document.getElementById("measure-effectiveness-list");
+      if (measureList && global.EndoLogic.summarizeMeasureEffectiveness) {
+        const stats = global.EndoLogic.summarizeMeasureEffectiveness(this.state.flare_ups || []);
+        measureList.innerHTML = stats.length
+          ? stats
+              .map((m) => {
+                const pct = Math.round((m.helpful_rate || 0) * 100);
+                const badgeCls = pct >= 70 ? "badge-green" : pct >= 40 ? "badge-yellow" : "";
+                return `
+                  <div class="list-row">
+                    <div>
+                      <div class="list-row-title">${global.EndoCharts.escapeHtml(m.measure)}</div>
+                      <div class="list-row-meta">${global.EndoCharts.escapeHtml(m.summary_text)}</div>
+                    </div>
+                    <span class="badge ${badgeCls}">${pct}% entlastend (n=${m.total_rated})</span>
+                  </div>`;
+              })
+              .join("")
+          : `<p class="card-subtitle">Noch keine bewerteten Akut-Maßnahmen vorhanden.</p>`;
+      }
     }
 
     renderAmpelSection() {
@@ -490,7 +798,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
                 <span class="badge ${meta.cls}">${meta.label}</span>
-                <button type="button" class="btn btn-sm btn-ghost" data-del-ampel="${global.EndoCharts.escapeHtml(item.id)}" title="Eintrag entfernen">&times;</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-del-ampel="${global.EndoCharts.escapeHtml(item.id)}" aria-label="Ampel-Eintrag ${global.EndoCharts.escapeHtml(item.name)} entfernen">&times;</button>
               </div>
             </div>`;
         })
@@ -500,8 +808,41 @@
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-del-ampel");
           this.state.ampel_items = (this.state.ampel_items || []).filter((x) => x.id !== id);
-          await this.db.saveState(this.state);
+          await this.persistState("Ampel-Eintrag entfernt.");
           this.renderAmpelSection();
+        });
+      });
+    }
+
+    renderRecipesSection() {
+      const container = document.getElementById("recipes-list");
+      if (!container) return;
+      const recipes = this.state.flare_recipes || [];
+      container.innerHTML = recipes.length
+        ? recipes
+            .map(
+              (r) => `
+            <div class="list-row">
+              <div>
+                <div class="list-row-title">
+                  ${global.EndoCharts.escapeHtml(r.title)}
+                  <span class="badge badge-green" style="margin-left:6px;">${global.EndoCharts.escapeHtml(r.prep_minutes || 5)} Min</span>
+                  <span class="badge" style="margin-left:4px;">${global.EndoCharts.escapeHtml(r.cycle_phase_hint || "Alle Phasen")}</span>
+                </div>
+                <div class="list-row-meta">${global.EndoCharts.escapeHtml(r.notes || "")}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-recipe="${global.EndoCharts.escapeHtml(r.id)}" aria-label="Gericht ${global.EndoCharts.escapeHtml(r.title)} entfernen">&times;</button>
+            </div>`
+            )
+            .join("")
+        : `<p class="card-subtitle">Noch keine schnellen Gerichte hinterlegt.</p>`;
+
+      container.querySelectorAll("[data-del-recipe]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-del-recipe");
+          this.state.flare_recipes = (this.state.flare_recipes || []).filter((x) => x.id !== id);
+          await this.persistState("Gericht aus Schub-Küche entfernt.");
+          this.renderRecipesSection();
         });
       });
     }
@@ -528,14 +869,22 @@
             exp.status === "completed"
               ? `<span class="badge badge-green">Abgeschlossen</span>`
               : `<span class="badge badge-accent">Aktiv</span>`;
+          const finishBtn =
+            exp.status !== "completed"
+              ? `<button type="button" class="btn btn-sm btn-ghost" data-complete-exp="${global.EndoCharts.escapeHtml(exp.id)}" aria-label="Experiment ${global.EndoCharts.escapeHtml(exp.title)} abschließen">Abschließen</button>`
+              : "";
           return `
             <div class="card-subtle" style="margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
                 <div>
                   <div class="list-row-title">${global.EndoCharts.escapeHtml(exp.title)}</div>
                   <div class="list-row-meta">${global.EndoCharts.escapeHtml(exp.start_date)} bis ${global.EndoCharts.escapeHtml(exp.end_date || "laufend")} (${exp.duration_days || 1} Tage)</div>
                 </div>
-                ${statusBadge}
+                <div style="display:flex;align-items:center;gap:6px;">
+                  ${statusBadge}
+                  ${finishBtn}
+                  <button type="button" class="btn btn-sm btn-ghost" data-del-exp="${global.EndoCharts.escapeHtml(exp.id)}" aria-label="Experiment ${global.EndoCharts.escapeHtml(exp.title)} löschen">&times;</button>
+                </div>
               </div>
               <p class="list-row-meta" style="margin-top:6px;">${global.EndoCharts.escapeHtml(exp.target_hypothesis || "")}</p>
               <div class="kpi-grid" style="margin-top:10px;">
@@ -555,12 +904,38 @@
             </div>`;
         })
         .join("");
+
+      container.querySelectorAll("[data-complete-exp]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-complete-exp");
+          const found = (this.state.self_experiments || []).find((x) => x.id === id);
+          if (found) {
+            found.status = "completed";
+            found.end_date = global.EndoLogic.getLocalIsoDate();
+            await this.persistState("Experiment als abgeschlossen markiert.");
+            this.renderAll();
+          }
+        });
+      });
+
+      container.querySelectorAll("[data-del-exp]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-del-exp");
+          this.state.self_experiments = (this.state.self_experiments || []).filter(
+            (x) => x.id !== id
+          );
+          await this.persistState("Selbst-Experiment gelöscht.");
+          this.renderAll();
+        });
+      });
     }
 
     /* ==================== TAB 3: TRESOR ==================== */
     renderTresorTab() {
       const labs = this.state.lab_entries || [];
-      const params = Array.from(new Set(["CRP", "Ferritin", "Vitamin D", ...labs.map((x) => x.parameter)]));
+      const params = Array.from(
+        new Set(["CRP", "Ferritin", "Vitamin D", ...labs.map((x) => x.parameter)])
+      );
       if (!params.includes(this.selectedLabParam)) {
         this.selectedLabParam = params[0] || "CRP";
       }
@@ -570,7 +945,7 @@
         paramBar.innerHTML = params
           .map(
             (p) =>
-              `<button type="button" class="seg-btn ${p === this.selectedLabParam ? "active" : ""}" data-lab-param="${global.EndoCharts.escapeHtml(p)}">${global.EndoCharts.escapeHtml(p)}</button>`
+              `<button type="button" class="seg-btn ${p === this.selectedLabParam ? "active" : ""}" aria-pressed="${p === this.selectedLabParam}" data-lab-param="${global.EndoCharts.escapeHtml(p)}">${global.EndoCharts.escapeHtml(p)}</button>`
           )
           .join("");
         paramBar.querySelectorAll("[data-lab-param]").forEach((btn) => {
@@ -589,7 +964,9 @@
 
       const labList = document.getElementById("lab-entries-list");
       if (labList) {
-        const sortedLabs = labs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const sortedLabs = labs
+          .slice()
+          .sort((a, b) => String(b.date).localeCompare(String(a.date)));
         labList.innerHTML = sortedLabs
           .map(
             (l) => `
@@ -598,7 +975,7 @@
                 <div class="list-row-title">${global.EndoCharts.escapeHtml(l.parameter)}: ${global.EndoCharts.escapeHtml(l.value)} ${global.EndoCharts.escapeHtml(l.unit)}</div>
                 <div class="list-row-meta">${global.EndoCharts.escapeHtml(l.date)} | Referenz: ${global.EndoCharts.escapeHtml(l.reference_range || "-")} | ${global.EndoCharts.escapeHtml(l.notes || "")}</div>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-del-lab="${global.EndoCharts.escapeHtml(l.id)}">&times;</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-lab="${global.EndoCharts.escapeHtml(l.id)}" aria-label="Laborwert ${global.EndoCharts.escapeHtml(l.parameter)} vom ${global.EndoCharts.escapeHtml(l.date)} löschen">&times;</button>
             </div>`
           )
           .join("");
@@ -607,7 +984,7 @@
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-del-lab");
             this.state.lab_entries = (this.state.lab_entries || []).filter((x) => x.id !== id);
-            await this.db.saveState(this.state);
+            await this.persistState("Laborwert entfernt.");
             this.renderTresorTab();
           });
         });
@@ -615,7 +992,9 @@
 
       const notesList = document.getElementById("medical-notes-list");
       if (notesList) {
-        const notes = (this.state.medical_notes || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const notes = (this.state.medical_notes || [])
+          .slice()
+          .sort((a, b) => String(b.date).localeCompare(String(a.date)));
         notesList.innerHTML = notes.length
           ? notes
               .map(
@@ -625,7 +1004,7 @@
                   <div class="list-row-title">${global.EndoCharts.escapeHtml(n.doctor_type)} <span class="badge">${global.EndoCharts.escapeHtml(n.date)}</span></div>
                   <div class="list-row-meta">${global.EndoCharts.escapeHtml(n.summary)}</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-ghost" data-del-note="${global.EndoCharts.escapeHtml(n.id)}">&times;</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-del-note="${global.EndoCharts.escapeHtml(n.id)}" aria-label="Befund ${global.EndoCharts.escapeHtml(n.doctor_type)} vom ${global.EndoCharts.escapeHtml(n.date)} löschen">&times;</button>
               </div>`
               )
               .join("")
@@ -635,7 +1014,7 @@
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-del-note");
             this.state.medical_notes = (this.state.medical_notes || []).filter((x) => x.id !== id);
-            await this.db.saveState(this.state);
+            await this.persistState("Befund entfernt.");
             this.renderTresorTab();
           });
         });
@@ -656,7 +1035,7 @@
                     <div class="list-row-meta">Erstellt am ${global.EndoCharts.escapeHtml(q.created_date || "-")}</div>
                   </div>
                 </label>
-                <button type="button" class="btn btn-sm btn-ghost" data-del-question="${global.EndoCharts.escapeHtml(q.id)}">&times;</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-del-question="${global.EndoCharts.escapeHtml(q.id)}" aria-label="Frage löschen">&times;</button>
               </div>`
               )
               .join("")
@@ -668,7 +1047,7 @@
             const found = (this.state.doctor_questions || []).find((x) => x.id === id);
             if (found) {
               found.is_resolved = Boolean(chk.checked);
-              await this.db.saveState(this.state);
+              await this.persistState();
               this.renderAll();
             }
           });
@@ -677,8 +1056,10 @@
         qList.querySelectorAll("[data-del-question]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-del-question");
-            this.state.doctor_questions = (this.state.doctor_questions || []).filter((x) => x.id !== id);
-            await this.db.saveState(this.state);
+            this.state.doctor_questions = (this.state.doctor_questions || []).filter(
+              (x) => x.id !== id
+            );
+            await this.persistState("Frage gelöscht.");
             this.renderAll();
           });
         });
@@ -692,7 +1073,7 @@
         clusterBar.innerHTML = Object.keys(CLUSTER_LABELS)
           .map(
             (key) =>
-              `<button type="button" class="seg-btn ${key === this.studyClusterFilter ? "active" : ""}" data-study-cluster="${key}">${global.EndoCharts.escapeHtml(CLUSTER_LABELS[key])}</button>`
+              `<button type="button" class="seg-btn ${key === this.studyClusterFilter ? "active" : ""}" aria-pressed="${key === this.studyClusterFilter}" data-study-cluster="${key}">${global.EndoCharts.escapeHtml(CLUSTER_LABELS[key])}</button>`
           )
           .join("");
         clusterBar.querySelectorAll("[data-study-cluster]").forEach((btn) => {
@@ -716,7 +1097,7 @@
           }
           if (this.studySearch) {
             const q = this.studySearch.toLowerCase();
-            const text = `${s.title || ""} ${s.summary_de || ""} ${(s.matched_keywords || []).join(" ")}`.toLowerCase();
+            const text = `${s.title || ""} ${s.summary_de || ""} ${(s.matched_keywords || []).join(" ")} ${s.pmid || ""}`.toLowerCase();
             return text.includes(q);
           }
           return true;
@@ -729,6 +1110,10 @@
                 const kwBadges = (s.matched_keywords || [])
                   .map((kw) => `<span class="badge">${global.EndoCharts.escapeHtml(kw)}</span>`)
                   .join(" ");
+                const safeUrl = global.EndoCharts.sanitizeExternalUrl(s.url);
+                const sourceLink = safeUrl
+                  ? `<a href="${global.EndoCharts.escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">PubMed Quelle &rarr;</a>`
+                  : `<span class="badge">Ungültige URL</span>`;
                 return `
                   <div class="card-subtle" style="margin-bottom:10px;">
                     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
@@ -737,7 +1122,7 @@
                         <span class="badge">PMID: ${global.EndoCharts.escapeHtml(s.pmid)}</span>
                         <span class="badge">${global.EndoCharts.escapeHtml(s.pub_date)}</span>
                       </div>
-                      <button type="button" class="btn btn-sm ${s.is_bookmarked ? "btn-primary" : "btn-ghost"}" data-bookmark-study="${global.EndoCharts.escapeHtml(s.id)}">
+                      <button type="button" class="btn btn-sm ${s.is_bookmarked ? "btn-primary" : "btn-ghost"}" aria-pressed="${Boolean(s.is_bookmarked)}" data-bookmark-study="${global.EndoCharts.escapeHtml(s.id)}">
                         ${s.is_bookmarked ? "Gemerkt" : "Merken"}
                       </button>
                     </div>
@@ -745,7 +1130,7 @@
                     <p class="list-row-meta" style="margin-top:4px;">${global.EndoCharts.escapeHtml(s.summary_de)}</p>
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;">
                       <div style="display:flex;gap:4px;flex-wrap:wrap;">${kwBadges}</div>
-                      <a href="${global.EndoCharts.escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">PubMed Quelle &rarr;</a>
+                      ${sourceLink}
                     </div>
                   </div>`;
               })
@@ -758,7 +1143,7 @@
             const study = (this.state.studies || []).find((x) => x.id === id);
             if (study) {
               study.is_bookmarked = !study.is_bookmarked;
-              await this.db.saveState(this.state);
+              await this.persistState();
               this.renderRadarTab();
             }
           });
@@ -770,23 +1155,23 @@
         const profiles = this.state.appointment_profiles || [];
         appContainer.innerHTML = profiles.length
           ? profiles
-              .map(
-                (p) => `
-              <div class="list-row">
-                <div>
-                  <div class="list-row-title">${global.EndoCharts.escapeHtml(p.service_name)}</div>
-                  <div class="list-row-meta">PLZ ${global.EndoCharts.escapeHtml(p.zip_code)} | Umkreis ${global.EndoCharts.escapeHtml(p.radius_km)} km</div>
-                </div>
-                <div style="display:flex;gap:6px;align-items:center;">
-                  ${
-                    p.booking_url
-                      ? `<a href="${global.EndoCharts.escapeHtml(p.booking_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">Portal öffnen</a>`
-                      : ""
-                  }
-                  <button type="button" class="btn btn-sm btn-ghost" data-del-profile="${global.EndoCharts.escapeHtml(p.id)}">&times;</button>
-                </div>
-              </div>`
-              )
+              .map((p) => {
+                const safeBooking = global.EndoCharts.sanitizeExternalUrl(p.booking_url);
+                const portalBtn = safeBooking
+                  ? `<a href="${global.EndoCharts.escapeHtml(safeBooking)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost">Portal öffnen</a>`
+                  : "";
+                return `
+                  <div class="list-row">
+                    <div>
+                      <div class="list-row-title">${global.EndoCharts.escapeHtml(p.service_name)}</div>
+                      <div class="list-row-meta">PLZ ${global.EndoCharts.escapeHtml(p.zip_code)} | Umkreis ${global.EndoCharts.escapeHtml(p.radius_km)} km</div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      ${portalBtn}
+                      <button type="button" class="btn btn-sm btn-ghost" data-del-profile="${global.EndoCharts.escapeHtml(p.id)}" aria-label="Suchprofil ${global.EndoCharts.escapeHtml(p.service_name)} löschen">&times;</button>
+                    </div>
+                  </div>`;
+              })
               .join("")
           : `<p class="card-subtitle">Keine Termin-Suchprofile hinterlegt.</p>`;
 
@@ -796,7 +1181,7 @@
             this.state.appointment_profiles = (this.state.appointment_profiles || []).filter(
               (x) => x.id !== id
             );
-            await this.db.saveState(this.state);
+            await this.persistState("Suchprofil entfernt.");
             this.renderRadarTab();
           });
         });
@@ -839,7 +1224,7 @@
             );
             if (found) {
               found.enabled = Boolean(chk.checked);
-              await this.db.saveState(this.state);
+              await this.persistState();
               this.renderHeuteTab();
             }
           });
@@ -855,19 +1240,12 @@
       }
     }
 
-    /* ==================== PIN-SPERRE ==================== */
-    checkPinGateOnStart() {
-      const storedHash = this.db.getStoredPinHash(this.state);
-      if (!storedHash) return;
-      const modal = document.getElementById("pin-lock-modal");
-      if (modal) modal.classList.add("open");
-    }
-
     /* ==================== EVENT BINDINGS ==================== */
     bindGlobalEvents() {
       // Bottom Tabs
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
+          if (this.isLocked) return;
           this.switchTab(btn.getAttribute("data-tab"));
         });
       });
@@ -876,14 +1254,18 @@
       const themeBtn = document.getElementById("btn-theme-toggle");
       if (themeBtn) {
         themeBtn.addEventListener("click", async () => {
-          const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          const cur =
+            document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
           const next = cur === "dark" ? "light" : "dark";
           this.applyTheme(next);
           if (this.state && this.state.settings) {
             this.state.settings.theme_mode = next;
-            await this.db.saveState(this.state);
+            await this.persistState();
           }
-          if (this.activeTab === "tresor") this.renderTresorTab();
+          if (!this.isLocked) {
+            if (this.activeTab === "heute") this.renderHeuteTab();
+            if (this.activeTab === "tresor") this.renderTresorTab();
+          }
         });
       }
 
@@ -892,11 +1274,23 @@
         focusBtn.addEventListener("click", () => this.toggleFocusMode());
       }
 
+      // Datum-Wechsel im Daily-Log laedt passenden Tag
+      const logDateInput = document.getElementById("log-date");
+      if (logDateInput) {
+        logDateInput.addEventListener("change", () => {
+          if (logDateInput.value) {
+            this.loadDateIntoForm(logDateInput.value);
+          }
+        });
+      }
+
       // Slider Live-Updates
-      ["log-pain", "log-infl", "log-energy", "flare-init-pain", "flare-peak-pain"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener("input", () => this.updateSliderBadges());
-      });
+      ["log-pain", "log-infl", "log-energy", "flare-init-pain", "flare-peak-pain"].forEach(
+        (id) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener("input", () => this.updateSliderBadges());
+        }
+      );
 
       // Daily Log Formular
       const logForm = document.getElementById("daily-log-form");
@@ -913,15 +1307,35 @@
           const t = inp.value.trim().toLowerCase();
           this.selectedNutritionTags.add(t);
           inp.value = "";
-          this.renderTagSelector("nutrition-tag-cloud", NUTRITION_PRESET_TAGS, this.selectedNutritionTags);
+          this.renderTagSelector(
+            "nutrition-tag-cloud",
+            NUTRITION_PRESET_TAGS,
+            this.selectedNutritionTags
+          );
         });
       }
 
-      // Flare-Up Modal
+      // Flare-Up Modal + Escape + Backdrop Close
       const openFlareBtn = document.getElementById("btn-open-flare-modal");
       if (openFlareBtn) openFlareBtn.addEventListener("click", () => this.openFlareModal());
       const closeFlareBtn = document.getElementById("btn-close-flare-modal");
       if (closeFlareBtn) closeFlareBtn.addEventListener("click", () => this.closeFlareModal());
+
+      const flareModal = document.getElementById("flare-modal");
+      if (flareModal) {
+        flareModal.addEventListener("click", (e) => {
+          if (e.target === flareModal) this.closeFlareModal();
+        });
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          const fm = document.getElementById("flare-modal");
+          if (fm && fm.classList.contains("open")) {
+            this.closeFlareModal();
+          }
+        }
+      });
+
       const flareForm = document.getElementById("flare-up-form");
       if (flareForm) flareForm.addEventListener("submit", (e) => this.saveFlareEpisode(e));
 
@@ -929,9 +1343,11 @@
       document.querySelectorAll("[data-ampel-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this.ampelFilter = btn.getAttribute("data-ampel-filter");
-          document.querySelectorAll("[data-ampel-filter]").forEach((b) =>
-            b.classList.toggle("active", b === btn)
-          );
+          document.querySelectorAll("[data-ampel-filter]").forEach((b) => {
+            const act = b === btn;
+            b.classList.toggle("active", act);
+            b.setAttribute("aria-pressed", String(act));
+          });
           this.renderAmpelSection();
         });
       });
@@ -962,9 +1378,36 @@
             notes,
           });
           ampelForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Ampel-Eintrag hinzugefügt.");
           this.renderAmpelSection();
-          this.showToast("Ampel-Eintrag hinzugefügt.");
+        });
+      }
+
+      // 5-Minuten-Schub-Kueche Formular
+      const recipeForm = document.getElementById("recipe-add-form");
+      if (recipeForm) {
+        recipeForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const title = document.getElementById("rec-title").value.trim();
+          if (!title) return;
+          const prepMinutes = Math.max(
+            1,
+            Math.min(120, Number(document.getElementById("rec-prep").value || 5))
+          );
+          const phaseHint = document.getElementById("rec-phase").value.trim() || "Alle Phasen";
+          const notes = document.getElementById("rec-notes").value.trim();
+          this.state.flare_recipes = this.state.flare_recipes || [];
+          this.state.flare_recipes.unshift({
+            id: `rec_${Date.now()}`,
+            title,
+            prep_minutes: prepMinutes,
+            cycle_phase_hint: phaseHint,
+            notes,
+          });
+          recipeForm.reset();
+          document.getElementById("rec-prep").value = "5";
+          await this.persistState("Gericht zur Schub-Küche hinzugefügt.");
+          this.renderRecipesSection();
         });
       }
 
@@ -975,7 +1418,8 @@
           e.preventDefault();
           const title = document.getElementById("exp-title").value.trim();
           if (!title) return;
-          const startDate = document.getElementById("exp-start").value || new Date().toISOString().slice(0, 10);
+          const startDate =
+            document.getElementById("exp-start").value || global.EndoLogic.getLocalIsoDate();
           const endDate = document.getElementById("exp-end").value || null;
           const hypo = document.getElementById("exp-hypothesis").value.trim();
           this.state.self_experiments = this.state.self_experiments || [];
@@ -988,9 +1432,8 @@
             status: endDate ? "completed" : "active",
           });
           expForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Selbst-Experiment gespeichert.");
           this.renderMusterTab();
-          this.showToast("Selbst-Experiment gespeichert.");
         });
       }
 
@@ -998,6 +1441,7 @@
       const printBtn = document.getElementById("btn-print-dossier");
       if (printBtn) {
         printBtn.addEventListener("click", () => {
+          if (this.isLocked) return;
           global.EndoCharts.renderDoctorDossier(
             document.getElementById("print-dossier-root"),
             this.state
@@ -1014,7 +1458,8 @@
           const param = document.getElementById("lab-parameter").value.trim();
           const val = Number(document.getElementById("lab-value").value);
           if (!param || Number.isNaN(val)) return;
-          const dateVal = document.getElementById("lab-date").value || new Date().toISOString().slice(0, 10);
+          const dateVal =
+            document.getElementById("lab-date").value || global.EndoLogic.getLocalIsoDate();
           const unit = document.getElementById("lab-unit").value.trim();
           const ref = document.getElementById("lab-ref").value.trim();
           const notes = document.getElementById("lab-notes").value.trim();
@@ -1030,9 +1475,8 @@
           });
           this.selectedLabParam = param;
           labForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Laborwert gespeichert.");
           this.renderTresorTab();
-          this.showToast("Laborwert gespeichert.");
         });
       }
 
@@ -1044,7 +1488,8 @@
           const docType = document.getElementById("note-doctor-type").value.trim();
           const summary = document.getElementById("note-summary").value.trim();
           if (!docType || !summary) return;
-          const dateVal = document.getElementById("note-date").value || new Date().toISOString().slice(0, 10);
+          const dateVal =
+            document.getElementById("note-date").value || global.EndoLogic.getLocalIsoDate();
           this.state.medical_notes = this.state.medical_notes || [];
           this.state.medical_notes.unshift({
             id: `doc_${Date.now()}`,
@@ -1054,9 +1499,8 @@
             file_ref: null,
           });
           noteForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Befund-Notiz gespeichert.");
           this.renderTresorTab();
-          this.showToast("Befund-Notiz gespeichert.");
         });
       }
 
@@ -1070,14 +1514,13 @@
           this.state.doctor_questions = this.state.doctor_questions || [];
           this.state.doctor_questions.push({
             id: `q_${Date.now()}`,
-            created_date: new Date().toISOString().slice(0, 10),
+            created_date: global.EndoLogic.getLocalIsoDate(),
             question: qText,
             is_resolved: false,
           });
           qForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Frage für den Arztbesuch notiert.");
           this.renderAll();
-          this.showToast("Frage für den Arztbesuch notiert.");
         });
       }
 
@@ -1098,20 +1541,24 @@
           if (!serviceName) return;
           const zip = document.getElementById("app-zip").value.trim() || "10115";
           const radius = Number(document.getElementById("app-radius").value || 15);
-          const url = document.getElementById("app-url").value.trim();
+          const rawUrl = document.getElementById("app-url").value.trim();
+          const safeUrl = rawUrl ? global.EndoCharts.sanitizeExternalUrl(rawUrl) : "";
+          if (rawUrl && !safeUrl) {
+            this.showToast("Bitte eine gültige http:// oder https:// URL angeben.");
+            return;
+          }
           this.state.appointment_profiles = this.state.appointment_profiles || [];
           this.state.appointment_profiles.push({
             id: `app_prof_${Date.now()}`,
             service_name: serviceName,
             zip_code: zip,
             radius_km: radius,
-            booking_url: url,
+            booking_url: safeUrl,
             active: true,
           });
           appForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState("Termin-Suchprofil gespeichert.");
           this.renderRadarTab();
-          this.showToast("Termin-Suchprofil gespeichert.");
         });
       }
 
@@ -1119,12 +1566,14 @@
       const saveCycleBtn = document.getElementById("btn-save-cycle-length");
       if (saveCycleBtn) {
         saveCycleBtn.addEventListener("click", async () => {
-          const val = Math.max(15, Math.min(60, Number(document.getElementById("setting-cycle-length").value || 28)));
+          const val = Math.max(
+            15,
+            Math.min(60, Number(document.getElementById("setting-cycle-length").value || 28))
+          );
           this.state.settings = this.state.settings || {};
           this.state.settings.cycle_average_length = val;
-          await this.db.saveState(this.state);
+          await this.persistState(`Durchschnittliche Zykluslänge auf ${val} Tage gesetzt.`);
           this.renderAll();
-          this.showToast(`Durchschnittliche Zykluslänge auf ${val} Tage gesetzt.`);
         });
       }
 
@@ -1145,13 +1594,12 @@
             enabled: true,
           });
           cfAddForm.reset();
-          await this.db.saveState(this.state);
+          await this.persistState(`Tracking-Feld '${label}' angelegt.`);
           this.renderAll();
-          this.showToast(`Tracking-Feld '${label}' angelegt.`);
         });
       }
 
-      // Mehr: PIN-Sperre
+      // Mehr: PIN-Sperre (PBKDF2 mit Zufalls-Salt)
       const savePinBtn = document.getElementById("btn-save-pin");
       if (savePinBtn) {
         savePinBtn.addEventListener("click", async () => {
@@ -1161,15 +1609,18 @@
             this.showToast("Bitte eine genau 4-stellige Ziffern-PIN eingeben.");
             return;
           }
-          const hashed = await this.db.hashPin(rawPin);
-          this.db.setStoredPinHash(hashed);
-          this.state.settings = this.state.settings || {};
-          this.state.settings.pin_hash = hashed;
-          this.state.settings.pin_enabled = true;
-          if (pinInput) pinInput.value = "";
-          await this.db.saveState(this.state);
-          this.renderMehrTab();
-          this.showToast("4-stellige PIN-Sperre aktiviert.");
+          try {
+            const hashed = await this.db.hashPin(rawPin);
+            this.db.setStoredPinHash(hashed);
+            this.state.settings = this.state.settings || {};
+            this.state.settings.pin_hash = hashed;
+            this.state.settings.pin_enabled = true;
+            if (pinInput) pinInput.value = "";
+            await this.persistState("4-stellige PIN-Sperre aktiviert.");
+            this.renderMehrTab();
+          } catch (err) {
+            this.showToast(err.message || "PIN konnte nicht gespeichert werden.");
+          }
         });
       }
 
@@ -1181,9 +1632,8 @@
             this.state.settings.pin_hash = null;
             this.state.settings.pin_enabled = false;
           }
-          await this.db.saveState(this.state);
+          await this.persistState("PIN-Sperre deaktiviert.");
           this.renderMehrTab();
-          this.showToast("PIN-Sperre deaktiviert.");
         });
       }
 
@@ -1191,16 +1641,47 @@
       if (unlockForm) {
         unlockForm.addEventListener("submit", async (e) => {
           e.preventDefault();
+          const errEl = document.getElementById("pin-unlock-error");
+          const now = Date.now();
+          if (now < this.pinLockoutUntil) {
+            const secs = Math.ceil((this.pinLockoutUntil - now) / 1000);
+            if (errEl) errEl.textContent = `Zu viele Fehlversuche. Bitte ${secs} Sekunden warten.`;
+            return;
+          }
+
           const inp = document.getElementById("pin-unlock-input");
           const entered = inp ? inp.value.trim() : "";
-          const enteredHash = await this.db.hashPin(entered);
           const storedHash = this.db.getStoredPinHash(this.state);
-          if (enteredHash === storedHash) {
+          const ok = await this.db.verifyPin(entered, storedHash);
+
+          if (ok) {
+            this.pinFailedAttempts = 0;
+            this.pinLockoutUntil = 0;
             if (inp) inp.value = "";
-            document.getElementById("pin-lock-modal").classList.remove("open");
+            if (errEl) errEl.textContent = "";
+            // Einmalige automatische Migration von altem SHA-256 Hash auf PBKDF2
+            if (storedHash && !storedHash.startsWith("pbkdf2$")) {
+              try {
+                const upgraded = await this.db.hashPin(entered);
+                this.db.setStoredPinHash(upgraded);
+                if (this.state.settings) this.state.settings.pin_hash = upgraded;
+                await this.persistState();
+              } catch (_err) {
+                // Ignorieren falls Migration nicht moeglich
+              }
+            }
+            this.unlockAndRender();
           } else {
-            const errEl = document.getElementById("pin-unlock-error");
-            if (errEl) errEl.textContent = "PIN nicht korrekt. Bitte erneut versuchen.";
+            this.pinFailedAttempts += 1;
+            if (this.pinFailedAttempts >= 3) {
+              const penaltySec = Math.min(30, 5 * (this.pinFailedAttempts - 2));
+              this.pinLockoutUntil = Date.now() + penaltySec * 1000;
+              if (errEl) {
+                errEl.textContent = `PIN nicht korrekt. Nächster Versuch in ${penaltySec} Sekunden möglich.`;
+              }
+            } else if (errEl) {
+              errEl.textContent = "PIN nicht korrekt. Bitte erneut versuchen.";
+            }
           }
         });
       }
@@ -1210,7 +1691,7 @@
       if (exportBtn) {
         exportBtn.addEventListener("click", () => {
           this.db.exportAsJsonFile(this.state);
-          this.showToast("JSON-Backup wird heruntergeladen.");
+          this.showToast("JSON-Backup wird heruntergeladen (ohne PIN-Hash).");
         });
       }
 
@@ -1219,19 +1700,28 @@
         importInput.addEventListener("change", (e) => {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
+          if (file.size > MAX_IMPORT_BYTES) {
+            this.showToast("Import abgelehnt: Datei überschreitet das Limit von 5 MB.");
+            e.target.value = "";
+            return;
+          }
           const reader = new FileReader();
           reader.onload = async (ev) => {
             try {
               const parsed = JSON.parse(String(ev.target.result));
-              if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.daily_logs)) {
-                throw new Error("Ungültiges Endo-App JSON-Format.");
-              }
-              this.state = await this.db.saveState(parsed);
+              const normalized = global.EndoDB.normalizeClientState(parsed);
+              // Aktuelle lokale PIN-Einstellung schuetzen
+              const currentPinHash = this.db.getStoredPinHash(this.state);
+              normalized.settings.pin_hash = currentPinHash || null;
+              normalized.settings.pin_enabled = Boolean(currentPinHash);
+              this.state = normalized;
+              await this.persistState("JSON-Datensatz erfolgreich importiert.");
               this.prefillTodayForm();
               this.renderAll();
-              this.showToast("JSON-Datensatz erfolgreich importiert.");
             } catch (err) {
               this.showToast(`Import fehlgeschlagen: ${err.message}`);
+            } finally {
+              e.target.value = "";
             }
           };
           reader.readAsText(file, "utf-8");
@@ -1261,6 +1751,29 @@
           this.showToast("Alle Einträge wurden zurückgesetzt.");
         });
       }
+
+      // Responsive Neuzeichnung der Canvas-Charts bei Fenstergroessenaenderung
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        if (this.isLocked) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (this.activeTab === "heute") {
+            const avgLen = (this.state.settings && this.state.settings.cycle_average_length) || 28;
+            const stats = global.EndoLogic.calculateCycleStats(this.state.daily_logs || [], avgLen);
+            global.EndoCharts.renderCycleCompassCanvas(
+              document.getElementById("cycle-compass-canvas"),
+              stats
+            );
+          } else if (this.activeTab === "tresor") {
+            global.EndoCharts.renderLabCanvas(
+              document.getElementById("lab-chart-canvas"),
+              this.state.lab_entries || [],
+              this.selectedLabParam
+            );
+          }
+        }, 120);
+      });
     }
 
     showToast(message) {
@@ -1277,7 +1790,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const app = new EndoAppController();
-    global.endoApp = app;
     app.init();
   });
 })(window);

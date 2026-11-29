@@ -13,15 +13,16 @@
   --border-card: #DFD7C8;
   --border-strong: #C9BFAE;
 
-  /* Typografie-Farben (Warmes Espresso & Taupe) */
+  /* Typografie-Farben (Warmes Espresso & Taupe, kontrastgeprueft) */
   --text-main: #241F1B;
-  --text-muted: #655C53;
-  --text-subtle: #91867A;
+  --text-muted: #5C534A;
+  --text-subtle: #6F655B;
 
   /* Funktionale Primärfarbe (Gedaempftes Salbei/Oliv fuer aktive Steuerung) */
   --primary-accent: #3A5443;
   --primary-accent-hover: #2E4436;
   --primary-accent-light: #E8EFE9;
+  --primary-accent-text: #3A5443;
 
   /* Funktionale Sekundaer-/Akutfarbe (Terrakotta/Aubergine fuer Schub & Trigger) */
   --secondary-accent: #8A392B;
@@ -61,12 +62,13 @@
   --border-strong: #52483F;
 
   --text-main: #F3EFE6;
-  --text-muted: #B8AEA2;
-  --text-subtle: #877D72;
+  --text-muted: #C2B8AC;
+  --text-subtle: #A69B8F;
 
-  --primary-accent: #6E987B;
-  --primary-accent-hover: #82AC8F;
+  --primary-accent: #2F6346;
+  --primary-accent-hover: #3B7856;
   --primary-accent-light: #243328;
+  --primary-accent-text: #8FBC9C;
 
   --secondary-accent: #D46F5D;
   --secondary-accent-light: #3A231F;
@@ -99,6 +101,15 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   line-height: 1.5;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-accent-text);
+  outline-offset: 2px;
 }
 
 /* Reizreduzierter Fokus-Modus (blendet sekundaere Details auf Wunsch aus) */
@@ -279,9 +290,9 @@ body.focus-mode .focus-optional {
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
 }
 
 .btn-primary {
@@ -345,7 +356,7 @@ body.focus-mode .focus-optional {
 
 .badge-accent {
   background: var(--primary-accent-light);
-  color: var(--primary-accent);
+  color: var(--primary-accent-text);
   border-color: transparent;
 }
 
@@ -472,13 +483,13 @@ body.focus-mode .focus-optional {
 }
 
 .tag-chip {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-main);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
@@ -490,6 +501,85 @@ body.focus-mode .focus-optional {
 .tag-chip.selected {
   background: var(--primary-accent);
   border-color: var(--primary-accent);
+  color: #FFFFFF;
+}
+
+/* 7-Tage Verlauf-Streifen im Tab Heute */
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.week-day-pill {
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-card);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.week-day-pill.selected {
+  border-color: var(--primary-accent-text);
+  background: var(--primary-accent-light);
+  color: var(--primary-accent-text);
+}
+
+.week-day-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--heat-0);
+}
+
+.week-day-dot[data-bucket="1"] { background: var(--heat-1); }
+.week-day-dot[data-bucket="2"] { background: var(--heat-2); }
+.week-day-dot[data-bucket="3"] { background: var(--heat-3); }
+
+/* Wirkungs-Check Bewertungs-Zeilen im Akut-Modal */
+.rating-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #2C2622;
+  border: 1px solid #544940;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.rating-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rating-btn {
+  min-height: 36px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid #6E6054;
+  background: #1E1A17;
+  color: #F5F1E8;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rating-btn.active {
+  background: #C85A48;
+  border-color: #E07A68;
   color: #FFFFFF;
 }
 
@@ -513,6 +603,10 @@ body.focus-mode .focus-optional {
   height: 13px;
   border-radius: 3px;
   background: var(--heat-0);
+  border: none;
+  padding: 0;
+  display: block;
+  cursor: pointer;
 }
 
 .heat-cell[data-bucket="0"] { background: var(--heat-0); }
@@ -578,13 +672,13 @@ body.focus-mode .focus-optional {
 
 .seg-btn {
   flex: 1;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -608,6 +702,12 @@ body.focus-mode .focus-optional {
 canvas.lab-canvas {
   width: 100%;
   height: 210px;
+  display: block;
+}
+
+canvas.cycle-canvas {
+  width: 100%;
+  height: 156px;
   display: block;
 }
 
@@ -656,7 +756,7 @@ canvas.lab-canvas {
 }
 
 .tab-btn.active {
-  color: var(--primary-accent);
+  color: var(--primary-accent-text);
 }
 
 /* Modals (Flare-Up High-Contrast Mode & PIN Lock) */

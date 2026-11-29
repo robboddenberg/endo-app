@@ -1,5 +1,5 @@
 /* Service Worker fuer Offline-First PWA Betrieb (Endo-App) */
-const CACHE_NAME = "endo-app-pwa-v2";
+const CACHE_NAME = "endo-app-pwa-v3";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

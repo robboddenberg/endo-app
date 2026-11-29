@@ -5,11 +5,14 @@ from datetime import date, timedelta
 
 from backend.app.logic import (
     analyze_lag_correlations,
+    analyze_pacing_patterns,
     calculate_cycle_stats,
     determine_cycle_phase,
     evaluate_experiment,
     get_annual_heatmap_data,
+    summarize_measure_effectiveness,
 )
+from scripts.appointment_watcher import is_safe_public_url
 from scripts.build_initial_data import generate_initial_data
 from scripts.study_radar import merge_and_deduplicate_studies
 
@@ -183,3 +186,63 @@ def test_evaluate_experiment_and_heatmap() -> None:
     study_123 = next(item for item in merged if item["pmid"] == "123")
     assert study_123["is_bookmarked"] is True
     assert study_123["matched_keywords"] == ["endometriosis", "peritonitis"]
+
+
+def test_measure_effectiveness_and_pacing_logic() -> None:
+    """Prueft Wirkungs-Check Aggregation, Pacing-Spiegel, current_phase_label und Typ-Sicherheit."""
+    demo = generate_initial_data(reference_date=date(2026, 11, 23))
+    cycle_stats = calculate_cycle_stats(demo["daily_logs"], cycle_average_length=28)
+    assert cycle_stats["current_phase_label"] in (
+        "Menstruation",
+        "Follikelphase",
+        "Ovulation",
+        "Lutealphase",
+    )
+    # Nicht-numerisches cycle_day wird sicher abgefangen
+    assert determine_cycle_phase("ungueltig", 28) == "menstruation"
+
+    # Wirkungs-Check Aggregation
+    measures = summarize_measure_effectiveness(demo["flare_ups"])
+    assert len(measures) >= 2
+    waerme = next(m for m in measures if m["measure"] == "Wärmflasche")
+    assert waerme["strong_count"] == 2
+    assert waerme["helpful_rate"] == 1.0
+    assert "\u2013" not in waerme["summary_text"]
+    assert "\u2014" not in waerme["summary_text"]
+
+    # Pacing-Spiegel auf synthetischen Logs (n=3 Tage mit Energie <= 4 und intensiver Belastung)
+    start = date(2026, 10, 1)
+    pacing_logs = []
+    for idx in range(12):
+        d = start + timedelta(days=idx)
+        pacing_logs.append(
+            {
+                "date": d.isoformat(),
+                "pain_score": 2,
+                "inflammation_score": 2,
+                "energy_score": 7,
+                "activity_intensity": "mild",
+            }
+        )
+    for trigger_idx in (1, 4, 7):
+        pacing_logs[trigger_idx]["energy_score"] = 3
+        pacing_logs[trigger_idx]["activity_intensity"] = "intensiv"
+        pacing_logs[trigger_idx + 1]["pain_score"] = 7
+        pacing_logs[trigger_idx + 1]["inflammation_score"] = 6
+
+    pacing = analyze_pacing_patterns(pacing_logs, min_occurrences=3)
+    assert pacing["has_pattern"] is True
+    assert pacing["n"] == 3
+    assert pacing["pain_delta"] > 3.0
+    assert "\u2013" not in pacing["neutral_hint"]
+    assert "\u2014" not in pacing["neutral_hint"]
+
+
+def test_appointment_watcher_ssrf_protection() -> None:
+    """Prueft den SSRF-Schutz gegen lokale und private IP-Ziele."""
+    assert is_safe_public_url("http://127.0.0.1:8000/api/health") is False
+    assert is_safe_public_url("http://localhost:8000") is False
+    assert is_safe_public_url("http://169.254.169.254/latest/meta-data/") is False
+    assert is_safe_public_url("http://192.168.1.10/admin") is False
+    assert is_safe_public_url("javascript:alert(1)") is False
+    assert is_safe_public_url("https://8.8.8.8/termin") is True

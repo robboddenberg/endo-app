@@ -13,13 +13,27 @@
       .replace(/'/g, "&#39;");
   }
 
-  function renderAnnualHeatmap(containerEl, dailyLogs) {
+  function sanitizeExternalUrl(rawUrl) {
+    const raw = String(rawUrl || "").trim();
+    if (!raw) return "";
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.href;
+      }
+      return "";
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function renderAnnualHeatmap(containerEl, dailyLogs, onSelectDate) {
     if (!containerEl) return;
     const heatItems = global.EndoLogic.getAnnualHeatmapData(dailyLogs);
     const byDate = new Map();
     heatItems.forEach((item) => byDate.set(item.date, item));
 
-    // Referenzdatum: letztes Log-Datum oder heute
+    // Referenzdatum: letztes Log-Datum oder heute (Lokalzeit)
     let latestDt = new Date();
     if (heatItems.length) {
       const lastIso = heatItems[heatItems.length - 1].date;
@@ -45,11 +59,122 @@
         ? `${iso}: Schmerz ${found.pain_score}/10, Entzündung ${found.inflammation_score}/10, Energie ${found.energy_score}/10`
         : `${iso}: Kein Eintrag`;
       cellsHtml.push(
-        `<div class="heat-cell" data-bucket="${bucket}" data-date="${iso}" title="${escapeHtml(title)}"></div>`
+        `<button type="button" class="heat-cell" data-bucket="${bucket}" data-date="${iso}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"></button>`
       );
     }
 
     containerEl.innerHTML = cellsHtml.join("");
+    if (typeof onSelectDate === "function") {
+      containerEl.querySelectorAll(".heat-cell").forEach((cell) => {
+        cell.addEventListener("click", () => {
+          const iso = cell.getAttribute("data-date");
+          if (iso) onSelectDate(iso);
+        });
+      });
+    }
+  }
+
+  function renderCycleCompassCanvas(canvasEl, cycleStats) {
+    if (!canvasEl || !cycleStats) return;
+    const ctx = canvasEl.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvasEl.getBoundingClientRect();
+    const width = Math.max(280, Math.floor(rect.width || 560));
+    const height = Math.max(150, Math.floor(rect.height || 160));
+
+    canvasEl.width = width * dpr;
+    canvasEl.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const bgColor = isDark ? "#2C2722" : "#FAF7F0";
+    const gridColor = isDark ? "#3B342E" : "#DFD7C8";
+    const textColor = isDark ? "#B8AEA2" : "#655C53";
+    const painColor = isDark ? "#D46F5D" : "#8A392B";
+    const energyColor = isDark ? "#8FBC9C" : "#3A5443";
+    const markerBg = isDark ? "#382E1B" : "#ECE6D9";
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, width, height);
+
+    const dayMap = cycleStats.per_cycle_day_averages || {};
+    const days = Object.keys(dayMap)
+      .map(Number)
+      .sort((a, b) => a - b);
+
+    if (days.length < 2) {
+      ctx.fillStyle = textColor;
+      ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Ab 2 dokumentierten Zyklustagen erscheint deine persönliche Verlaufskurve.", width / 2, height / 2);
+      return;
+    }
+
+    const padLeft = 34;
+    const padRight = 16;
+    const padTop = 22;
+    const padBottom = 26;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+    const maxCycleDay = Math.max(cycleStats.cycle_average_length || 28, days[days.length - 1]);
+
+    // Aktuellen Zyklustag dezent markieren
+    if (cycleStats.current_cycle_day) {
+      const curX = padLeft + ((cycleStats.current_cycle_day - 1) / Math.max(1, maxCycleDay - 1)) * plotW;
+      ctx.fillStyle = markerBg;
+      ctx.fillRect(curX - 6, padTop, 12, plotH);
+    }
+
+    // Skala 0, 5, 10
+    ctx.strokeStyle = gridColor;
+    ctx.lineWidth = 1;
+    ctx.fillStyle = textColor;
+    ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "right";
+    [0, 5, 10].forEach((val) => {
+      const y = padTop + plotH - (val / 10) * plotH;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, y);
+      ctx.lineTo(width - padRight, y);
+      ctx.stroke();
+      ctx.fillText(String(val), padLeft - 6, y + 3);
+    });
+
+    function drawSeries(key, strokeStyle) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      days.forEach((d, idx) => {
+        const x = padLeft + ((d - 1) / Math.max(1, maxCycleDay - 1)) * plotW;
+        const val = Number(dayMap[d][key] || 0);
+        const y = padTop + plotH - (Math.max(0, Math.min(10, val)) / 10) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    drawSeries("avg_energy", energyColor);
+    drawSeries("avg_pain", painColor);
+
+    // X-Achse Beschriftungen & kompakte Legende
+    ctx.fillStyle = textColor;
+    ctx.textAlign = "center";
+    [1, 7, 14, 21, maxCycleDay].forEach((d) => {
+      if (d <= maxCycleDay) {
+        const x = padLeft + ((d - 1) / Math.max(1, maxCycleDay - 1)) * plotW;
+        ctx.fillText(`T${d}`, x, height - 8);
+      }
+    });
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = painColor;
+    ctx.fillText("Schmerz", padLeft, 13);
+    ctx.fillStyle = energyColor;
+    ctx.fillText("Energie", padLeft + 58, 13);
   }
 
   function renderLabCanvas(canvasEl, labEntries, selectedParameter) {
@@ -198,7 +323,36 @@
     const flares = (state.flare_ups || []).slice(0, 5);
     const labs = (state.lab_entries || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const openQuestions = (state.doctor_questions || []).filter((q) => !q.is_resolved);
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const measureStats = global.EndoLogic.summarizeMeasureEffectiveness
+      ? global.EndoLogic.summarizeMeasureEffectiveness(state.flare_ups || []).slice(0, 4)
+      : [];
+    const todayStr =
+      global.EndoLogic && global.EndoLogic.getLocalIsoDate
+        ? global.EndoLogic.getLocalIsoDate()
+        : new Date().toISOString().slice(0, 10);
+
+    const phaseOrder = ["menstruation", "follicular", "ovulation", "luteal"];
+    const phaseRows = phaseOrder
+      .filter((ph) => cycleStats.phase_averages && cycleStats.phase_averages[ph])
+      .map((ph) => {
+        const stat = cycleStats.phase_averages[ph];
+        const label = (global.EndoLogic.PHASE_LABELS_DE && global.EndoLogic.PHASE_LABELS_DE[ph]) || ph;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(label)}</strong></td>
+            <td>n=${stat.count}</td>
+            <td>${stat.avg_pain.toFixed(1)} / 10</td>
+            <td>${stat.avg_inflammation.toFixed(1)} / 10</td>
+            <td>${stat.avg_energy.toFixed(1)} / 10</td>
+          </tr>`;
+      })
+      .join("");
+
+    const measureSummaryText = measureStats.length
+      ? measureStats
+          .map((m) => `<li><strong>${escapeHtml(m.measure)}:</strong> ${escapeHtml(m.summary_text)}</li>`)
+          .join("")
+      : `<li>Keine bewerteten Akut-Helfer dokumentiert.</li>`;
 
     const corrRows = correlations.length
       ? correlations
@@ -310,7 +464,23 @@
         </div>
 
         <div class="dossier-block card">
-          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">2. Protokollierte Akut-Schübe (Flare-Ups)</h2>
+          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">1b. Zyklusphasen-Verlauf (Durchschnittswerte)</h2>
+          <table class="dossier-table">
+            <thead>
+              <tr>
+                <th>Zyklusphase</th>
+                <th>Tage</th>
+                <th>Schmerz (&Oslash;)</th>
+                <th>Entzündung (&Oslash;)</th>
+                <th>Energie (&Oslash;)</th>
+              </tr>
+            </thead>
+            <tbody>${phaseRows || '<tr><td colspan="5">Keine Zyklusdaten vorhanden.</td></tr>'}</tbody>
+          </table>
+        </div>
+
+        <div class="dossier-block card">
+          <h2 style="font-size: 11.5pt; margin-bottom: 4pt;">2. Protokollierte Akut-Schübe (Flare-Ups) &amp; Entlastung</h2>
           <table class="dossier-table">
             <thead>
               <tr>
@@ -322,6 +492,7 @@
             </thead>
             <tbody>${flareRows}</tbody>
           </table>
+          <ul style="padding-left: 18pt; margin-top: 6pt; font-size: 9pt;">${measureSummaryText}</ul>
         </div>
 
         <div class="dossier-block card">
@@ -380,7 +551,9 @@
 
   global.EndoCharts = {
     escapeHtml,
+    sanitizeExternalUrl,
     renderAnnualHeatmap,
+    renderCycleCompassCanvas,
     renderLabCanvas,
     renderDoctorDossier,
   };

@@ -30,6 +30,7 @@ LIST_COLLECTIONS = (
     "doctor_questions",
     "studies",
     "appointment_profiles",
+    "flare_recipes",
 )
 
 
@@ -98,6 +99,7 @@ class StorageEngine:
             "doctor_questions": [],
             "studies": [],
             "appointment_profiles": [],
+            "flare_recipes": [],
         }
 
     @classmethod
@@ -130,12 +132,23 @@ class StorageEngine:
                     merged_settings["study_radar"] = merged_radar
                 else:
                     merged_settings[key] = copy.deepcopy(value)
+
+            raw_cycle_len = merged_settings.get("cycle_average_length", 28)
+            try:
+                parsed_cycle_len = int(raw_cycle_len)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("cycle_average_length muss eine Ganzzahl sein.") from exc
+            if isinstance(raw_cycle_len, bool) or parsed_cycle_len < 15 or parsed_cycle_len > 60:
+                raise ValueError("cycle_average_length muss zwischen 15 und 60 liegen.")
+            merged_settings["cycle_average_length"] = parsed_cycle_len
             normalized["settings"] = merged_settings
 
         for col in LIST_COLLECTIONS:
             if col in raw_data and raw_data[col] is not None:
                 if not isinstance(raw_data[col], list):
                     raise ValueError(f"Feld '{col}' muss eine Liste sein.")
+                if not all(isinstance(item, dict) for item in raw_data[col]):
+                    raise ValueError(f"Alle Eintraege in '{col}' muessen Objekte sein.")
                 normalized[col] = copy.deepcopy(raw_data[col])
 
         return normalized
@@ -156,12 +169,13 @@ class StorageEngine:
                 backups.append(bak.name)
         return backups
 
-    def _rotate_backups(self) -> None:
+    def _rotate_backups(self, already_validated: bool = False) -> None:
         """Rotiert bestehende Backups (.bak.4 -> .bak.5, ..., data.json -> .bak.1)."""
         if not self.data_path.exists():
             return
         # Vor der Rotation sicherstellen, dass die aktuelle Datei lesbar ist
-        _ = self.load()
+        if not already_validated:
+            _ = self.load()
         for idx in range(MAX_BACKUPS - 1, 0, -1):
             src = self.data_path.with_name(f"{self.data_path.name}.bak.{idx}")
             dst = self.data_path.with_name(f"{self.data_path.name}.bak.{idx + 1}")
@@ -229,7 +243,7 @@ class StorageEngine:
             next_state["last_updated"] = utc_now_iso()
 
             if self.data_path.exists():
-                self._rotate_backups()
+                self._rotate_backups(already_validated=True)
 
             self._atomic_write(next_state)
             return next_state

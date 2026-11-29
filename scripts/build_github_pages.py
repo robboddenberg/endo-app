@@ -110,9 +110,7 @@ def build_pages_bundle() -> None:
         src_dir = DOCS_DIR / folder_name
         dst_dir = ROOT_DIR / folder_name
         if src_dir.exists():
-            if dst_dir.exists():
-                shutil.rmtree(dst_dir)
-            shutil.copytree(src_dir, dst_dir)
+            shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
 
 
 if __name__ == "__main__":

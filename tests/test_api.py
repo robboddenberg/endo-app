@@ -193,12 +193,22 @@ def test_pwa_frontend_and_8_role_compliance(tmp_path: Path) -> None:
         for file_path in required_files:
             assert file_path.exists(), f"Pflichtdatei fehlt: {file_path}"
 
-        # 3. Beige-Farbsystem, High-Contrast Flare-Mode und @media print in style.css
+        # 3. Beige-Farbsystem, High-Contrast Flare-Mode, Focus-Visible & @media print in style.css
         css_text = (docs_dir / "css" / "style.css").read_text(encoding="utf-8")
         assert "--bg-app: #F5F1E8" in css_text
         assert "@media print" in css_text
         assert ".flare-high-contrast" in css_text
+        assert ":focus-visible" in css_text
         assert "min-height: 44px" in css_text
+
+        # 3b. Security-, A11y- und Root-Synchronitaetspruefung
+        assert 'role="tablist"' in index_resp.text
+        db_js = (docs_dir / "js" / "db.js").read_text(encoding="utf-8")
+        charts_js = (docs_dir / "js" / "components" / "charts.js").read_text(encoding="utf-8")
+        assert "pbkdf2$" in db_js
+        assert "sanitizeExternalUrl" in charts_js
+        for rel in ("index.html", "handbuch.html", "css/style.css", "js/app.js", "js/db.js", "js/logic_client.js", "js/components/charts.js"):
+            assert (docs_dir / rel).read_bytes() == (root_dir / rel).read_bytes(), f"Root-Kopie asynchron: {rel}"
 
         # 4. Sprach-Compliance: Keine Gedankenstriche in selbst erstellten Textdateien
         binary_exts = {".png", ".ico", ".jpg", ".jpeg", ".webp", ".woff", ".woff2"}
@@ -214,6 +224,75 @@ def test_pwa_frontend_and_8_role_compliance(tmp_path: Path) -> None:
                 content = path.read_text(encoding="utf-8")
                 assert "\u2013" not in content, f"En-Dash gefunden in {path}"
                 assert "\u2014" not in content, f"Em-Dash gefunden in {path}"
+    finally:
+        app.state.storage = None
+
+
+def test_security_url_validation_settings_and_recipes(tmp_path: Path) -> None:
+    """Prueft URL-Allowlist, Settings-Typisierung, Import-Schutz, Export-Sanitizing und Rezepte-API."""
+    client, _ = _create_isolated_client(tmp_path)
+    try:
+        # 1. javascript:-URLs bei Terminprofilen muessen abgelehnt werden
+        bad_url_resp = client.post(
+            "/api/appointments",
+            json={
+                "service_name": "Testpraxis",
+                "zip_code": "10115",
+                "radius_km": 10,
+                "booking_url": "javascript:alert(1)",
+            },
+        )
+        assert bad_url_resp.status_code == 422
+
+        # 2. Ungueltige Settings (extra Feld oder falscher Typ) werden mit 422 abgewiesen
+        bad_settings_resp = client.put(
+            "/api/settings",
+            json={"cycle_average_length": "keine-zahl"},
+        )
+        assert bad_settings_resp.status_code == 422
+        extra_settings_resp = client.put(
+            "/api/settings",
+            json={"unexpected_key": 123},
+        )
+        assert extra_settings_resp.status_code == 422
+
+        # 3. Fehlerhafter Import mit Nicht-Objekt in Collection oder nicht-numerischem if_revision -> 422 statt 500
+        bad_collection_import = client.post("/api/import", json={"daily_logs": ["kaputt"]})
+        assert bad_collection_import.status_code == 422
+        bad_wrapper_rev = client.post(
+            "/api/import",
+            json={"if_revision": "abc", "data": {"daily_logs": []}},
+        )
+        assert bad_wrapper_rev.status_code == 422
+
+        # 4. Export darf keinen pin_hash ausgeben
+        set_pin = client.put(
+            "/api/settings",
+            json={"pin_enabled": True, "pin_hash": "pbkdf2$1234$abcd"},
+        )
+        assert set_pin.status_code == 200
+        exported = client.get("/api/export").json()
+        assert exported["settings"]["pin_hash"] is None
+        assert exported["settings"]["pin_enabled"] is False
+
+        # 5. Rezepte-CRUD (/api/recipes) + erweiterte Analyse-Felder
+        rec_post = client.post(
+            "/api/recipes",
+            json={
+                "title": "Warmes Hafer-Porridge",
+                "prep_minutes": 5,
+                "cycle_phase_hint": "Schubtage",
+                "notes": "Mit Zimt",
+            },
+        )
+        assert rec_post.status_code == 200
+        rec_id = rec_post.json()["item"]["id"]
+        assert len(client.get("/api/recipes").json()["items"]) == 1
+        assert client.delete(f"/api/recipes/{rec_id}").status_code == 200
+
+        corr = client.get("/api/analysis/correlations").json()
+        assert "measure_effectiveness" in corr
+        assert "pacing_summary" in corr
     finally:
         app.state.storage = None
 
